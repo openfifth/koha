@@ -689,7 +689,7 @@ function showPredictionPatternTest(data) {
     $("#page_2 > div").attr("class", "col-sm-6");
 }
 
-function hidePredcitionPatternTest() {
+function hidePredictionPatternTest() {
     $("#displayexample").hide();
     $("#page_2 > div").attr(
         "class",
@@ -858,7 +858,7 @@ $(document).ready(function () {
 
     $("#displayexample").on("click", "#hidepredictionpattern", function (e) {
         e.preventDefault();
-        hidePredcitionPatternTest();
+        hidePredictionPatternTest();
     });
 
     $("#biblionumber").on("change", function () {

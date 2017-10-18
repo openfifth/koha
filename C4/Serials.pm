@@ -51,6 +51,8 @@ BEGIN {
         HasItems
 
         findSerialsByStatus
+        &subscriptionCurrentlyOnOrder
+        &issue_number
 
     );
 }
@@ -1299,37 +1301,6 @@ sub ModNextExpected {
 
 }
 
-=head2 GetSubscriptionIrregularities
-
-=over 4
-
-=item @irreg = &GetSubscriptionIrregularities($subscriptionid);
-get the list of irregularities for a subscription
-
-=back
-
-=cut
-
-sub GetSubscriptionIrregularities {
-    my $subscriptionid = shift;
-
-    return unless $subscriptionid;
-
-    my $dbh   = C4::Context->dbh;
-    my $query = qq{
-        SELECT irregularity
-        FROM subscription
-        WHERE subscriptionid = ?
-    };
-    my $sth = $dbh->prepare($query);
-    $sth->execute($subscriptionid);
-
-    my ($result) = $sth->fetchrow_array;
-    my @irreg    = split /;/, $result;
-
-    return @irreg;
-}
-
 =head2 ModSubscription
 
 this function modifies a subscription. Put all new values on input args.
@@ -1339,11 +1310,11 @@ returns the number of rows affected
 
 sub ModSubscription {
     my (
-        $auser,         $branchcode,       $aqbooksellerid,    $cost,          $aqbudgetid, $startdate,
-        $periodicity,   $firstacquidate,   $irregularity,      $numberpattern, $locale,
-        $numberlength,  $weeklength,       $monthlength,       $lastvalue1,    $innerloop1,
-        $lastvalue2,    $innerloop2,       $lastvalue3,        $innerloop3,    $status,
-        $biblionumber,  $callnumber,       $notes,             $letter,        $manualhistory,
+        $auser,         $branchcode,       $aqbooksellerid,    $cost,                   $aqbudgetid,    $startdate,
+        $periodicity,   $firstacquidate,   $irregularity,      $permanent_irregularity, $numberpattern, $locale,
+        $numberlength,  $weeklength,       $monthlength,       $lastvalue1,             $innerloop1,
+        $lastvalue2,    $innerloop2,       $lastvalue3,        $innerloop3,             $status,
+        $biblionumber,  $callnumber,       $notes,             $letter,                 $manualhistory,
         $internalnotes, $serialsadditems,  $staffdisplaycount, $opacdisplaycount,
         $graceperiod,   $location,         $enddate,           $subscriptionid, $skip_serialseq,
         $itemtype,      $previousitemtype, $mana_id,           $ccode,          $published_on_template
@@ -1352,45 +1323,46 @@ sub ModSubscription {
     my $subscription = Koha::Subscriptions->find($subscriptionid);
     $subscription->set(
         {
-            librarian             => $auser,
-            branchcode            => $branchcode,
-            aqbooksellerid        => $aqbooksellerid,
-            cost                  => $cost,
-            aqbudgetid            => $aqbudgetid,
-            biblionumber          => $biblionumber,
-            startdate             => $startdate,
-            periodicity           => $periodicity,
-            numberlength          => $numberlength,
-            weeklength            => $weeklength,
-            monthlength           => $monthlength,
-            lastvalue1            => $lastvalue1,
-            innerloop1            => $innerloop1,
-            lastvalue2            => $lastvalue2,
-            innerloop2            => $innerloop2,
-            lastvalue3            => $lastvalue3,
-            innerloop3            => $innerloop3,
-            status                => $status,
-            notes                 => $notes,
-            letter                => $letter,
-            firstacquidate        => $firstacquidate,
-            irregularity          => $irregularity,
-            numberpattern         => $numberpattern,
-            locale                => $locale,
-            callnumber            => $callnumber,
-            manualhistory         => $manualhistory,
-            internalnotes         => $internalnotes,
-            serialsadditems       => $serialsadditems,
-            staffdisplaycount     => $staffdisplaycount,
-            opacdisplaycount      => $opacdisplaycount,
-            graceperiod           => $graceperiod,
-            location              => $location,
-            enddate               => $enddate,
-            skip_serialseq        => $skip_serialseq,
-            itemtype              => $itemtype,
-            previousitemtype      => $previousitemtype,
-            mana_id               => $mana_id,
-            ccode                 => $ccode,
-            published_on_template => $published_on_template,
+            librarian              => $auser,
+            branchcode             => $branchcode,
+            aqbooksellerid         => $aqbooksellerid,
+            cost                   => $cost,
+            aqbudgetid             => $aqbudgetid,
+            biblionumber           => $biblionumber,
+            startdate              => $startdate,
+            periodicity            => $periodicity,
+            numberlength           => $numberlength,
+            weeklength             => $weeklength,
+            monthlength            => $monthlength,
+            lastvalue1             => $lastvalue1,
+            innerloop1             => $innerloop1,
+            lastvalue2             => $lastvalue2,
+            innerloop2             => $innerloop2,
+            lastvalue3             => $lastvalue3,
+            innerloop3             => $innerloop3,
+            status                 => $status,
+            notes                  => $notes,
+            letter                 => $letter,
+            firstacquidate         => $firstacquidate,
+            irregularity           => $irregularity,
+            permanent_irregularity => $permanent_irregularity,
+            numberpattern          => $numberpattern,
+            locale                 => $locale,
+            callnumber             => $callnumber,
+            manualhistory          => $manualhistory,
+            internalnotes          => $internalnotes,
+            serialsadditems        => $serialsadditems,
+            staffdisplaycount      => $staffdisplaycount,
+            opacdisplaycount       => $opacdisplaycount,
+            graceperiod            => $graceperiod,
+            location               => $location,
+            enddate                => $enddate,
+            skip_serialseq         => $skip_serialseq,
+            itemtype               => $itemtype,
+            previousitemtype       => $previousitemtype,
+            mana_id                => $mana_id,
+            ccode                  => $ccode,
+            published_on_template  => $published_on_template,
         }
     )->store;
 
@@ -1423,10 +1395,10 @@ the id of this new subscription
 
 sub NewSubscription {
     my (
-        $auser,           $branchcode,        $aqbooksellerid,   $cost,          $aqbudgetid, $biblionumber,
-        $startdate,       $periodicity,       $numberlength,     $weeklength,    $monthlength,
-        $lastvalue1,      $innerloop1,        $lastvalue2,       $innerloop2,    $lastvalue3,
-        $innerloop3,      $status,            $notes,            $letter,        $firstacquidate, $irregularity,
+        $auser,           $branchcode,        $aqbooksellerid, $cost,       $aqbudgetid, $biblionumber,
+        $startdate,       $periodicity,       $numberlength,   $weeklength, $monthlength,
+        $lastvalue1,      $innerloop1,        $lastvalue2,     $innerloop2, $lastvalue3,
+        $innerloop3,      $status,            $notes, $letter, $firstacquidate, $irregularity, $permanent_irregularity,
         $numberpattern,   $locale,            $callnumber,       $manualhistory, $internalnotes,
         $serialsadditems, $staffdisplaycount, $opacdisplaycount, $graceperiod,
         $location,        $enddate,           $skip_serialseq,   $itemtype, $previousitemtype, $mana_id, $ccode,
@@ -1436,45 +1408,46 @@ sub NewSubscription {
 
     my $subscription = Koha::Subscription->new(
         {
-            librarian             => $auser,
-            branchcode            => $branchcode,
-            aqbooksellerid        => $aqbooksellerid,
-            cost                  => $cost,
-            aqbudgetid            => $aqbudgetid,
-            biblionumber          => $biblionumber,
-            startdate             => $startdate,
-            periodicity           => $periodicity,
-            numberlength          => $numberlength,
-            weeklength            => $weeklength,
-            monthlength           => $monthlength,
-            lastvalue1            => $lastvalue1,
-            innerloop1            => $innerloop1,
-            lastvalue2            => $lastvalue2,
-            innerloop2            => $innerloop2,
-            lastvalue3            => $lastvalue3,
-            innerloop3            => $innerloop3,
-            status                => $status,
-            notes                 => $notes,
-            letter                => $letter,
-            firstacquidate        => $firstacquidate,
-            irregularity          => $irregularity,
-            numberpattern         => $numberpattern,
-            locale                => $locale,
-            callnumber            => $callnumber,
-            manualhistory         => $manualhistory,
-            internalnotes         => $internalnotes,
-            serialsadditems       => $serialsadditems,
-            staffdisplaycount     => $staffdisplaycount,
-            opacdisplaycount      => $opacdisplaycount,
-            graceperiod           => $graceperiod,
-            location              => $location,
-            enddate               => $enddate,
-            skip_serialseq        => $skip_serialseq,
-            itemtype              => $itemtype,
-            previousitemtype      => $previousitemtype,
-            mana_id               => $mana_id,
-            ccode                 => $ccode,
-            published_on_template => $published_on_template,
+            librarian              => $auser,
+            branchcode             => $branchcode,
+            aqbooksellerid         => $aqbooksellerid,
+            cost                   => $cost,
+            aqbudgetid             => $aqbudgetid,
+            biblionumber           => $biblionumber,
+            startdate              => $startdate,
+            periodicity            => $periodicity,
+            numberlength           => $numberlength,
+            weeklength             => $weeklength,
+            monthlength            => $monthlength,
+            lastvalue1             => $lastvalue1,
+            innerloop1             => $innerloop1,
+            lastvalue2             => $lastvalue2,
+            innerloop2             => $innerloop2,
+            lastvalue3             => $lastvalue3,
+            innerloop3             => $innerloop3,
+            status                 => $status,
+            notes                  => $notes,
+            letter                 => $letter,
+            firstacquidate         => $firstacquidate,
+            irregularity           => $irregularity,
+            permanent_irregularity => $permanent_irregularity,
+            numberpattern          => $numberpattern,
+            locale                 => $locale,
+            callnumber             => $callnumber,
+            manualhistory          => $manualhistory,
+            internalnotes          => $internalnotes,
+            serialsadditems        => $serialsadditems,
+            staffdisplaycount      => $staffdisplaycount,
+            opacdisplaycount       => $opacdisplaycount,
+            graceperiod            => $graceperiod,
+            location               => $location,
+            enddate                => $enddate,
+            skip_serialseq         => $skip_serialseq,
+            itemtype               => $itemtype,
+            previousitemtype       => $previousitemtype,
+            mana_id                => $mana_id,
+            ccode                  => $ccode,
+            published_on_template  => $published_on_template,
         }
     )->store;
     $subscription->discard_changes;
@@ -2818,6 +2791,34 @@ sub findSerialsByStatus {
                 |;
     my $serials = $dbh->selectall_arrayref( $query, { Slice => {} }, $status, $subscriptionid );
     return @$serials;
+}
+
+=head2 issue_number
+
+    my $week_number = issue_number($dt, 'week');
+
+=cut
+
+sub issue_number {
+    my ( $date, $issue_type ) = @_;
+
+    unless ( ref($date) eq 'DateTime' ) {
+        Koha::Exceptions::WrongParameter->throw("Date passed to issue_number is not a valid DateTime object");
+    }
+
+    if ( $issue_type eq 'day' ) {
+        return $date->dow;
+    }
+
+    if ( $issue_type eq 'week' ) {
+        return $date->week_number;
+    }
+
+    if ( $issue_type eq 'month' ) {
+        return $date->month;
+    }
+
+    return 0;
 }
 
 1;

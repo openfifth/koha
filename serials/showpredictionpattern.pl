@@ -119,15 +119,19 @@ if ( defined $subscriptionid ) {
 
 my @predictions_loop;
 my ($calculated) = GetSeq( \%subscription, \%pattern );
+my $dow = C4::Serials::issue_number( dt_from_string($date), $frequency->{unit} );
 push @predictions_loop, {
     number          => $calculated,
     publicationdate => $date,
     issuenumber     => $issuenumber,
-    dow             => Day_of_Week( split /-/, $date ),
+    dow             => $dow,
 };
-my @irreg = ();
+my @irreg           = ();
+my @permanent_irreg = ();
 if ( defined $subscriptionid ) {
-    @irreg = C4::Serials::GetSubscriptionIrregularities($subscriptionid);
+    my $subscription_o = Koha::Subscriptions->find($subscriptionid);
+    @irreg           = $subscription_o->irregularities;
+    @permanent_irreg = $subscription_o->permanent_irregularities;
     while ( @irreg && $issuenumber > $irreg[0] ) {
         shift @irreg;
     }
@@ -146,7 +150,7 @@ while ( $i < 1000 ) {
     }
     if ( defined $date ) {
         $line{'publicationdate'} = $date;
-        $line{'dow'}             = Day_of_Week( split /-/, $date );
+        $line{dow}               = C4::Serials::issue_number( dt_from_string($date), $frequency->{unit} );
     }
 
     # Check if we don't have exceed end date
@@ -193,8 +197,9 @@ $template->param(
 
 if ( $frequency->{unit} and not $custompattern ) {
     $template->param( ask_for_irregularities => 1 );
-    if ( $frequency->{unit} eq 'day' and $frequency->{unitsperissue} == 1 ) {
-        $template->param( daily_options => 1 );
+    if ( $frequency->{unit} =~ /^(day|month|week)$/ and $frequency->{unitsperissue} == 1 ) {
+        $template->param( show_irregularity_options => $frequency->{unit} );
+        $template->param( permanent_irreg           => \@permanent_irreg );
     }
 }
 

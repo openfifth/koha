@@ -49,10 +49,13 @@ use Carp qw( carp );
 use C4::Koha;
 use C4::Auth qw( get_template_and_user );
 use C4::Context;
-use C4::Auth        qw( get_template_and_user );
-use C4::Output      qw( output_and_exit output_html_with_http_headers );
-use C4::Serials     qw( GetSubscription GetSubscriptionLength NewSubscription ReNewSubscription );
+use C4::Auth    qw( get_template_and_user );
+use C4::Output  qw( output_and_exit output_html_with_http_headers );
+use C4::Serials qw( GetSubscription GetSubscriptionLength NewSubscription ReNewSubscription GetSerials GetNextExpected);
+use C4::Serials::Frequency;
+use C4::Serials::Numberpattern;
 use Koha::DateUtils qw( dt_from_string output_pref );
+use Date::Calc      qw(Today Day_of_Year Week_of_Year Add_Delta_Days Add_Delta_YM);
 
 my $query = CGI->new;
 my $dbh   = C4::Context->dbh;
@@ -86,6 +89,7 @@ if ( $op eq "cud-renew" ) {
         print $query->redirect("/cgi-bin/koha/serials/subscription-detail.pl?subscriptionid=$subscriptionid");
     }
 
+    my @irregularities = $query->param('irregularity');
     my $startdate = output_pref( { str => scalar $query->param('startdate'), dateonly => 1, dateformat => 'iso' } );
     ( $numberlength, $weeklength, $monthlength ) = GetSubscriptionLength( $subtype, $sublength );
     ReNewSubscription(
@@ -115,6 +119,13 @@ if ( $op eq "cud-renew" ) {
                 monthlength    => $subscription->{monthlength},
             }
         );
+
+        $subscription = Koha::Subscriptions->find($subscriptionid);
+        my @irregularities           = $subscription->guess_irregularities;
+        my @permanent_irregularities = $query->param('permanent_irregularity');
+        $subscription->permanent_irregularity( join( ';', @permanent_irregularities ) );
+        $subscription->irregularity( join( ';', @irregularities ) );
+        $subscription->store;
     }
 } elsif ( $op eq 'multi_renew' ) {
     my @subscriptions;
@@ -137,12 +148,45 @@ if ( $op eq "cud-renew" ) {
         print $query->redirect("/cgi-bin/koha/serials/subscription-detail.pl?subscriptionid=$subscriptionid");
     }
 
-    my $newstartdate = output_pref( { str => $subscription->{enddate}, dateonly => 1 } )
-        or output_pref( { dt => dt_from_string, dateonly => 1 } );
+    my $newstartdate = output_pref( { str => $subscription->{enddate}, dateonly => 1, dateformat => 'iso' } )
+        or output_pref( { dt => dt_from_string, dateonly => 1, dateformat => 'iso' } );
+    my ($serials_number) = GetSerials($subscriptionid);
+    if ( $serials_number > 1 ) {
+        $template->param( more_than_one_serial => 1 );
+    }
+
+    my $subscription_o = Koha::Subscriptions->find( $subscription->{subscriptionid} );
+    my $lengthtype     = $subscription_o->lengthtype;
+    my $nextexpected   = GetNextExpected($subscriptionid);
+    $subscription_o->update(
+        {
+            startdate    => $subscription->{enddate},
+            periodicity  => $subscription->{periodicity},
+            weeklength   => $subscription->{weeklength},
+            monthlength  => $subscription->{monthlength},
+            numberlength => $subscription->{numberlength}
+        }
+    );
+    my $enddate = $subscription_o->guess_enddate;
+
+    my $sub_length;
+    foreach my $length_unit (qw(numberlength weeklength monthlength)) {
+        if ( $subscription->{$length_unit} ) {
+            $sub_length = $subscription->{$length_unit};
+            last;
+        }
+    }
+
+    my $numberpattern = GetSubscriptionNumberpattern( $subscription->{numberpattern} );
 
     $template->param(
-        startdate    => $newstartdate,
-        subscription => $subscription,
+        subscription  => $subscription,
+        numberpattern => $numberpattern,
+        startdate     => $newstartdate,
+        nextacquidate => $nextexpected->{planneddate},
+        enddate       => $enddate,
+        lengthtype    => $lengthtype,
+        sublength     => $sub_length,
     );
 }
 

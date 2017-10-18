@@ -6505,6 +6505,7 @@ CREATE TABLE `subscription` (
   `firstacquidate` date DEFAULT NULL COMMENT 'first issue received date',
   `manualhistory` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'yes or no to managing the history manually',
   `irregularity` mediumtext DEFAULT NULL COMMENT 'any irregularities in the subscription',
+  `permanent_irregularity` mediumtext COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'permanent irregularities for renewal',
   `skip_serialseq` tinyint(1) NOT NULL DEFAULT 0,
   `letter` varchar(20) DEFAULT NULL,
   `numberpattern` int(11) DEFAULT NULL COMMENT 'the numbering pattern used links to subscription_numberpatterns.id',

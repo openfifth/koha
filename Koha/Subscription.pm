@@ -19,6 +19,8 @@ package Koha::Subscription;
 
 use Modern::Perl;
 
+use C4::Serials::Frequency;
+
 use Koha::Database;
 use Koha::Biblios;
 use Koha::Acquisition::Booksellers;
@@ -26,6 +28,9 @@ use Koha::Biblioitems;
 use Koha::Subscriptions;
 use Koha::Subscription::Frequencies;
 use Koha::Subscription::Numberpatterns;
+use Koha::DateUtils qw( dt_from_string );
+use JSON;
+use Date::Calc qw( Delta_Days Add_Delta_Days Add_Delta_YM );
 
 use base qw(Koha::Object Koha::Object::Mixin::AdditionalFields);
 
@@ -193,7 +198,141 @@ sub get_sharable_info {
     return $sub_mana_info;
 }
 
-=head3 _type
+=head2 irregularities
+
+Returns an array containing irregularities
+
+=cut
+
+sub irregularities {
+    my ($self) = @_;
+
+    return split( ';', $self->irregularity );
+}
+
+=head2 permanent_irregularities
+
+Returns an array containing permanent irregularities
+
+=cut
+
+sub permanent_irregularities {
+    my ($self) = @_;
+
+    return split( ';', $self->permanent_irregularity );
+}
+
+=head3 lengthtype
+
+Return the length type (issues, weeks, months)
+
+=cut
+
+sub lengthtype {
+    my ($self) = @_;
+
+    if ( $self->numberlength ) {
+        return 'issues';
+    }
+
+    if ( $self->weeklength ) {
+        return 'weeks';
+    }
+
+    if ( $self->monthlength ) {
+        return 'months';
+    }
+}
+
+=head3 guess_irregularities
+
+my @irregularities = $subscription->guess_irregularities
+
+=cut
+
+sub guess_irregularities {
+    my ($self) = @_;
+
+    my @irregularities;
+    my %permanent_irregularities = map { $_ => 1 } $self->permanent_irregularities;
+
+    my $frequency    = $self->frequency;
+    my $enddate      = $self->enddate;
+    my $nextexpected = C4::Serials::GetNextExpected( $self->id );
+    my $date         = $nextexpected->{planneddate};
+
+    my ($issuenumber) = C4::Serials::GetFictiveIssueNumber( $self->unblessed, $date, $frequency->unblessed );
+    my $dow = C4::Serials::issue_number( dt_from_string($date), $frequency->unit );
+
+    if ( defined( $permanent_irregularities{$dow} ) ) {
+        push @irregularities, $issuenumber;
+    }
+
+    while ( $date && Delta_Days( split( /-/, $date ), split( /-/, $enddate ) ) >= 0 ) {
+        $issuenumber++;
+        $date = C4::Serials::GetNextDate( $self->unblessed, $date, $frequency->unblessed );
+        $dow  = C4::Serials::issue_number( dt_from_string($date), $frequency->unit );
+
+        if ( defined( $permanent_irregularities{$dow} ) ) {
+            push @irregularities, $issuenumber;
+        }
+    }
+
+    return @irregularities;
+}
+
+=head2 guess_enddate
+
+my $enddate = $subscription->guess_enddate;
+
+=cut
+
+sub guess_enddate {
+    my ($self) = @_;
+
+    my ( $year, $month, $day, $enddate );
+    my $startdate    = $self->startdate;
+    my $numberlength = $self->numberlength;
+    my $weeklength   = $self->weeklength;
+    my $monthlength  = $self->monthlength;
+
+    if ( $numberlength != 0 ) {
+        my $frequency = GetSubscriptionFrequency( $self->periodicity );
+        if ( $frequency->{'unit'} eq 'day' ) {
+            ( $year, $month, $day ) = Add_Delta_Days(
+                split( /-/, $startdate ),
+                $numberlength * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}
+            );
+        } elsif ( $frequency->{'unit'} eq 'week' ) {
+            ( $year, $month, $day ) = Add_Delta_Days(
+                split( /-/, $startdate ),
+                $numberlength * 7 * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}
+            );
+        } elsif ( $frequency->{'unit'} eq 'month' ) {
+            ( $year, $month, $day ) = Add_Delta_YM(
+                split( /-/, $startdate ), 0,
+                $numberlength * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}
+            );
+        } elsif ( $frequency->{'unit'} eq 'year' ) {
+            ( $year, $month, $day ) = Add_Delta_YM(
+                split( /-/, $startdate ),
+                $numberlength * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}, 0
+            );
+        }
+    } elsif ( $weeklength != 0 ) {
+        ( $year, $month, $day ) = Add_Delta_Days( split( /-/, $startdate ), $weeklength * 7 );
+    } elsif ( $monthlength != 0 ) {
+        ( $year, $month, $day ) = Add_Delta_YM( split( /-/, $startdate ), 0, $monthlength );
+    }
+    if ( defined $year ) {
+        $enddate = sprintf( "%04d-%02d-%02d", $year, $month, $day );
+    } else {
+        undef $enddate;
+    }
+    return $enddate;
+}
+
+=head3 type
 
 =cut
 

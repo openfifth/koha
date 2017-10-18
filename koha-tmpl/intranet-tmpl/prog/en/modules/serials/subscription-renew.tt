@@ -2,6 +2,8 @@
 [% USE Koha %]
 [% USE Branches %]
 [% PROCESS 'i18n.inc' %]
+[% USE raw %]
+[% USE Asset %]
 [% SET footerjs = 1 %]
 [% INCLUDE 'doc-head-open.inc' %]
 <title
@@ -60,12 +62,42 @@
             [% INCLUDE 'csrf-token.inc' %]
             <input type="hidden" name="op" value="cud-renew" />
             <input type="hidden" name="subscriptionid" value="[% subscription.subscriptionid | html %]" />
+            <input type="hidden" id="frequency" value="[% subscription.periodicity | html %]" />
+            <input type="hidden" id="acqui_date" value="[% subscription.firstacquidate | html %]" />
+            <input type="hidden" id="nextacquidate" value="[% nextacquidate | html %]" />
+
+            <input type="hidden" id="to" value="[% enddate | html %]" />
+            <input type="hidden" id="subtype" value="[% lengthtype | html %]" />
+            <input type="hidden" id="sublength" value="[% sublength | html %]" />
+            <input type="hidden" id="numberingmethod" value="[% numberpattern.numberingmethod | html %]" />
+            <input type="hidden" id="lastvalue1" value="[% subscription.lastvalue1 | html %]" />
+            <input type="hidden" id="lastvalue2" value="[% subscription.lastvalue2 | html %]" />
+            <input type="hidden" id="lastvalue3" value="[% subscription.lastvalue3 | html %]" />
+            <input type="hidden" id="add1" value="[% numberpattern.add1 | html %]" />
+            <input type="hidden" id="add2" value="[% numberpattern.add2 | html %]" />
+            <input type="hidden" id="add3" value="[% numberpattern.add3 | html %]" />
+            <input type="hidden" id="every1" value="[% numberpattern.every1 | html %]" />
+            <input type="hidden" id="every2" value="[% numberpattern.every2 | html %]" />
+            <input type="hidden" id="every3" value="[% numberpattern.every3 | html %]" />
+            <input type="hidden" id="innerloop1" value="[% subscription.innerloop1 | html %]" />
+            <input type="hidden" id="innerloop2" value="[% subscription.innerloop2 | html %]" />
+            <input type="hidden" id="innerloop3" value="[% subscription.innerloop3 | html %]" />
+            <input type="hidden" id="setto1" value="[% numberpattern.setto1 | html %]" />
+            <input type="hidden" id="setto2" value="[% numberpattern.setto2 | html %]" />
+            <input type="hidden" id="setto3" value="[% numberpattern.setto3 | html %]" />
+            <input type="hidden" id="numbering1" value="[% numberpattern.numbering1 | html %]" />
+            <input type="hidden" id="numbering2" value="[% numberpattern.numbering2 | html %]" />
+            <input type="hidden" id="numbering3" value="[% numberpattern.numbering3 | html %]" />
+            <input type="hidden" id="whenmorethan1" value="[% numberpattern.whenmorethan1 | html %]" />
+            <input type="hidden" id="whenmorethan2" value="[% numberpattern.whenmorethan2 | html %]" />
+            <input type="hidden" id="whenmorethan3" value="[% numberpattern.whenmorethan3 | html %]" />
+            <input type="hidden" id="locale" value="[% subscription.locale | html %]" />
             <fieldset class="rows"
                 ><legend>Subscription renewal for [% subscription.bibliotitle | html %]</legend>
                 <ol>
                     <li>
                         <label for="startdate">Start date: </label>
-                        <input type="text" size="10" id="startdate" name="startdate" value="[% startdate | html %]" class="flatpickr" />
+                        <input type="text" size="10" id="startdate" name="startdate" class="flatpickr" value="[% startdate | html %]" />
                         <div class="hint">[% INCLUDE 'date-format.inc' %]</div>
                     </li>
                     <li>
@@ -74,7 +106,12 @@
                             [% FOREACH st IN [['numberlength', 'issues'], ['weeklength', 'weeks'], ['monthlength', 'months']] %]
                                 [% SET subtype = st.0 %]
                                 [% SET value = st.1 %]
-                                <option value="[% value | html %]" [% IF subscription.$subtype %]selected="selected"[% END %]>
+                                <option
+                                    value="[% value | html %]"
+                                    [% IF subscription.$subtype %]
+                                        selected="selected"
+                                    [% END %]
+                                >
                                     [% SWITCH subtype %]
                                     [% CASE 'numberlength' %]
                                         <span>issues</span>
@@ -109,6 +146,8 @@
                             <textarea name="note" id="note" rows="5" cols="50"></textarea>
                         </li>
                     [% END %]
+
+                    <li id="displayexample"></li>
                 </ol>
             </fieldset>
             <nav class="navbar navbar-default fixed-bottom">
@@ -124,15 +163,23 @@
 
     [% MACRO jsinclude BLOCK %]
         [% INCLUDE 'calendar.inc' %]
-        <script>
-            $(document).ready(function () {
-                $(".close").on("click", function (e) {
+        <script nonce="[% Koha.CSPNonce | $raw %]">
+            var subscriptionid = "[% subscription.subscriptionid | html %]";
+            var irregularity = "[% subscription.irregularity | html %]";
+            var more_than_one_serial = "[% more_than_one_serial | html %]";
+            $(document).ready(function(){
+                if (subscriptionid) {
+                    testPredictionPattern();
+                }
+                $(".close").on("click", function(e){
                     e.preventDefault();
                     window.opener.location.reload(false);
                     self.close();
                 });
             });
         </script>
+        [% Asset.js("js/subscription.js") | $raw %]
+        [% Asset.js("js/showpredictionpattern.js") | $raw %]
     [% END %]
 </div>
 [% INCLUDE 'intranet-bottom.inc' popup_window=1 %]

@@ -20,7 +20,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 11;
+use Test::More tests => 12;
 
 use Koha::Database;
 use Koha::Subscription;
@@ -124,6 +124,49 @@ subtest 'Koha::Subscription->frequency' => sub {
         $subscription->frequency->id, $frequency->id,
         'Koha::Subscription->frequency should return the correct frequency'
     );
+};
+
+subtest 'Koha::Subscription::lengthtype' => sub {
+    plan tests => 3;
+
+    my $subs = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                numberlength => 7,
+                weeklength   => 0,
+                monthlength  => 0,
+            }
+        }
+    );
+    my $subscription = Koha::Subscriptions->find( $subs->{subscriptionid} );
+    is( $subscription->lengthtype, 'issues', 'Subscription with numberlength has issues type' );
+
+    my $subs2 = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                numberlength => 0,
+                weeklength   => 52,
+                monthlength  => 0,
+            }
+        }
+    );
+    my $subscription2 = Koha::Subscriptions->find( $subs2->{subscriptionid} );
+    is( $subscription2->lengthtype, 'weeks', 'Subscription with weeklength has weeks type' );
+
+    my $subs3 = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                numberlength => 0,
+                weeklength   => 0,
+                monthlength  => 12,
+            }
+        }
+    );
+    my $subscription3 = Koha::Subscriptions->find( $subs3->{subscriptionid} );
+    is( $subscription3->lengthtype, 'months', 'Subscription with monthlength has months type' );
 };
 
 my $nb_of_subs = Koha::Subscriptions->search->count;

@@ -382,7 +382,7 @@
                                 <select name="numbering_pattern" id="numberpattern" class="required" required="required">
                                     <option value="">-- please choose --</option>
                                     [% FOREACH numberpattern IN numberpatterns %]
-                                        <option value="[% numberpattern.id | html %]" [% IF numberpattern.selected %]selected="selected"[% END %]> [% numberpattern.label | html %] </option>
+                                        <option value="[% numberpattern.id | html %]" [% IF numberpattern.selected %]selected="selected"[% END %]>[% numberpattern.label | html %]</option>
                                     [% END %]
                                 </select>
                                 <span class="required">Required</span>
@@ -605,6 +605,7 @@
         [%- END -%]
         var BOOKSELLER_IDS = [% To.json( bookseller_ids ) || '[]' | html %];
     </script>
+    [% Asset.js("js/subscription.js") | $raw %]
     [% Asset.js("js/subscription-add.js") | $raw %]
     [% Asset.js("js/showpredictionpattern.js") | $raw %]
     [% Asset.js("js/additional-fields-entry.js") | $raw %]

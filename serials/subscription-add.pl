@@ -259,46 +259,6 @@ sub get_letter_loop {
     ];
 }
 
-sub _guess_enddate {
-    my ( $startdate_iso, $frequencyid, $numberlength, $weeklength, $monthlength ) = @_;
-    my ( $year, $month, $day );
-    my $enddate;
-    if ( $numberlength != 0 ) {
-        my $frequency = GetSubscriptionFrequency($frequencyid);
-        if ( $frequency->{'unit'} eq 'day' ) {
-            ( $year, $month, $day ) = Add_Delta_Days(
-                split( /-/, $startdate_iso ),
-                $numberlength * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}
-            );
-        } elsif ( $frequency->{'unit'} eq 'week' ) {
-            ( $year, $month, $day ) = Add_Delta_Days(
-                split( /-/, $startdate_iso ),
-                $numberlength * 7 * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}
-            );
-        } elsif ( $frequency->{'unit'} eq 'month' ) {
-            ( $year, $month, $day ) = Add_Delta_YM(
-                split( /-/, $startdate_iso ), 0,
-                $numberlength * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}
-            );
-        } elsif ( $frequency->{'unit'} eq 'year' ) {
-            ( $year, $month, $day ) = Add_Delta_YM(
-                split( /-/, $startdate_iso ),
-                $numberlength * $frequency->{'unitsperissue'} / $frequency->{'issuesperunit'}, 0
-            );
-        }
-    } elsif ( $weeklength != 0 ) {
-        ( $year, $month, $day ) = Add_Delta_Days( split( /-/, $startdate_iso ), $weeklength * 7 );
-    } elsif ( $monthlength != 0 ) {
-        ( $year, $month, $day ) = Add_Delta_YM( split( /-/, $startdate_iso ), 0, $monthlength );
-    }
-    if ( defined $year ) {
-        $enddate = sprintf( "%04d-%02d-%02d", $year, $month, $day );
-    } else {
-        undef $enddate;
-    }
-    return $enddate;
-}
-
 sub redirect_add_subscription {
     my $periodicity = $query->param('frequency');
     if ( $periodicity eq 'mana' ) {
@@ -314,14 +274,15 @@ sub redirect_add_subscription {
     }
     my $numberpattern = Koha::Subscription::Numberpatterns->new_or_existing( { $query->Vars } );
 
-    my $auser          = $query->param('user');
-    my $branchcode     = $query->param('branchcode');
-    my $aqbooksellerid = $query->param('aqbooksellerid');
-    my $cost           = $query->param('cost');
-    my $aqbudgetid     = $query->param('aqbudgetid');
-    my @irregularity   = $query->multi_param('irregularity');
-    my $locale         = $query->param('locale');
-    my $graceperiod    = $query->param('graceperiod') || 0;
+    my $auser                  = $query->param('user');
+    my $branchcode             = $query->param('branchcode');
+    my $aqbooksellerid         = $query->param('aqbooksellerid');
+    my $cost                   = $query->param('cost');
+    my $aqbudgetid             = $query->param('aqbudgetid');
+    my @irregularity           = $query->multi_param('irregularity');
+    my @permanent_irregularity = $query->multi_param('permanent_irregularity');
+    my $locale                 = $query->param('locale');
+    my $graceperiod            = $query->param('graceperiod') || 0;
 
     my $subtype   = $query->param('subtype');
     my $sublength = $query->param('sublength');
@@ -362,21 +323,30 @@ sub redirect_add_subscription {
         output_pref( { str => scalar $query->param('firstacquidate'), dateonly => 1, dateformat => 'iso' } );
 
     if ( !defined $enddate || $enddate eq '' ) {
+        my $subscription = Koha::Subscription->new(
+            {
+                startdate    => $startdate,
+                periodicity  => $periodicity,
+                weeklength   => $weeklength,
+                monthlength  => $monthlength,
+                numberlength => $numberlength
+            }
+        );
+
         if ( $subtype eq "issues" ) {
-            $enddate = _guess_enddate( $firstacquidate, $periodicity, $numberlength, $weeklength, $monthlength );
-        } else {
-            $enddate = _guess_enddate( $startdate, $periodicity, $numberlength, $weeklength, $monthlength );
+            $subscription->startdate($firstacquidate);
         }
+        $enddate = $subscription->guess_enddate;
     }
     my $subscriptionid = NewSubscription(
-        $auser,                     $branchcode,       $aqbooksellerid, $cost, $aqbudgetid, $biblionumber,
-        $startdate,                 $periodicity,      $numberlength,   $weeklength,
-        $monthlength,               $lastvalue1,       $innerloop1,     $lastvalue2, $innerloop2,
-        $lastvalue3,                $innerloop3,       $status,         $notes, $letter, $firstacquidate,
-        join( ";", @irregularity ), $numberpattern,    $locale,         $callnumber,
-        $manualhistory,             $internalnotes,    $serialsadditems,
-        $staffdisplaycount,         $opacdisplaycount, $graceperiod, $location, $enddate,
-        $skip_serialseq,            $itemtype,         $previousitemtype, $mana_id, $ccode, $published_on_template
+        $auser,                     $branchcode,  $aqbooksellerid, $cost, $aqbudgetid, $biblionumber,
+        $startdate,                 $periodicity, $numberlength,   $weeklength,
+        $monthlength,               $lastvalue1,  $innerloop1,     $lastvalue2, $innerloop2,
+        $lastvalue3,                $innerloop3,  $status,         $notes,      $letter, $firstacquidate,
+        join( ";", @irregularity ), join( ';', @permanent_irregularity ), $numberpattern, $locale, $callnumber,
+        $manualhistory,             $internalnotes,                       $serialsadditems,
+        $staffdisplaycount,         $opacdisplaycount,                    $graceperiod, $location, $enddate,
+        $skip_serialseq,            $itemtype, $previousitemtype, $mana_id, $ccode, $published_on_template
     );
     if (    ( C4::Context->preference('Mana') == 1 )
         and ( grep { $_ eq "subscription" } split( /,/, C4::Context->preference('AutoShareWithMana') ) ) )
@@ -397,9 +367,10 @@ sub redirect_add_subscription {
 }
 
 sub redirect_mod_subscription {
-    my $subscriptionid = $query->param('subscriptionid');
-    my @irregularity   = $query->multi_param('irregularity');
-    my $auser          = $query->param('user');
+    my $subscriptionid         = $query->param('subscriptionid');
+    my @irregularity           = $query->multi_param('irregularity');
+    my @permanent_irregularity = $query->multi_param('permanent_irregularity');
+    my $auser                  = $query->param('user');
     my $librarian => scalar $query->param('librarian'),
         my $branchcode = $query->param('branchcode');
     my $cost           = $query->param('cost');
@@ -469,11 +440,20 @@ sub redirect_mod_subscription {
 
     # Guess end date
     if ( !defined $enddate || $enddate eq '' ) {
+        my $subscription = Koha::Subscription->new(
+            {
+                startdate    => $startdate,
+                periodicity  => $periodicity,
+                weeklength   => $weeklength,
+                monthlength  => $monthlength,
+                numberlength => $numberlength
+            }
+        );
+
         if ( $subtype eq "issues" ) {
-            $enddate = _guess_enddate( $nextacquidate, $periodicity, $numberlength, $weeklength, $monthlength );
-        } else {
-            $enddate = _guess_enddate( $startdate, $periodicity, $numberlength, $weeklength, $monthlength );
+            $subscription->startdate($nextacquidate);
         }
+        $enddate = $subscription->guess_enddate;
     }
 
     my $nextexpected = GetNextExpected($subscriptionid);
@@ -487,8 +467,8 @@ sub redirect_mod_subscription {
     }
 
     ModSubscription(
-        $auser,            $branchcode,     $aqbooksellerid, $cost, $aqbudgetid, $startdate,
-        $periodicity,      $firstacquidate, join( ";", @irregularity ),
+        $auser,            $branchcode,     $aqbooksellerid,            $cost, $aqbudgetid, $startdate,
+        $periodicity,      $firstacquidate, join( ";", @irregularity ), join( ';', @permanent_irregularity ),
         $numberpattern,    $locale,         $numberlength,     $weeklength, $monthlength, $lastvalue1,
         $innerloop1,       $lastvalue2,     $innerloop2,       $lastvalue3, $innerloop3,
         $status,           $biblionumber,   $callnumber,       $notes,      $letter,
