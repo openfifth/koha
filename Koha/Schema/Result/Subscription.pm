@@ -186,6 +186,13 @@ yes or no to managing the history manually
 
 any irregularities in the subscription
 
+=head2 permanent_irregularity
+
+  data_type: 'mediumtext'
+  is_nullable: 1
+
+permanent irregularities for renewal
+
 =head2 skip_serialseq
 
   data_type: 'tinyint'
@@ -390,6 +397,8 @@ __PACKAGE__->add_columns(
   { data_type => "tinyint", default_value => 0, is_nullable => 0 },
   "irregularity",
   { data_type => "mediumtext", is_nullable => 1 },
+  "permanent_irregularity",
+  { data_type => "mediumtext", is_nullable => 1 },
   "skip_serialseq",
   { data_type => "tinyint", default_value => 0, is_nullable => 0 },
   "letter",
@@ -586,8 +595,8 @@ __PACKAGE__->has_many(
 );
 
 
-# Created by DBIx::Class::Schema::Loader v0.07051 @ 2024-11-11 14:57:59
-# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:1Ht7Nfl870dv1NOs4vr04g
+# Created by DBIx::Class::Schema::Loader v0.07053 @ 2026-12-29 17:34:16
+# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:op/RR6OhCbDIb1psSiVP3w
 
 __PACKAGE__->has_many(
   "additional_field_values",
