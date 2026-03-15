@@ -1,26 +1,14 @@
-<div class="row select-weeks">
-    <div class="col-lg-12">
-        <div class="button-group">
-            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown">
-                Week(s) not published
-                <span class="caret"></span>
-            </button>
-            <ul class="dropdown-menu week-columns">
-                [% FOREACH p IN predictions_loop %]
-                    <li>
-                        <a class="small" href="JavaScript:Void(0);">
-                            [% IF permanent_irreg.grep( p.dow ).0 == p.dow %]
-                                <input type="checkbox" name="permanent_irregularity" value="[% p.dow | html %]" data-dow="[% p.dow | html %]" class="skip" checked="checked" />
-                            [% ELSE %]
-                                <input type="checkbox" name="permanent_irregularity" value="[% p.dow | html %]" data-dow="[% p.dow | html %]" class="skip" />
-                            [% END %]
-                            &nbsp;Week <b>#[% p.dow | html %]</b> ([% p.publicationdate | $KohaDates %])
-                        </a>
-                    </li>
-                [% END %]
-            </ul>
+<div class="row">
+    [% FOREACH p IN predictions_loop %]
+        <div class="col-md-3">
+            [% IF permanent_irreg.grep( p.dow ).0 == p.dow %]
+                <input type="checkbox" name="permanent_irregularity" id="week_[% p.dow | html %]" data-dow="[% p.dow | html %]" value="[% p.dow | html %]" class="skip" checked="checked" />
+            [% ELSE %]
+                <input type="checkbox" name="permanent_irregularity" id="week_[% p.dow | html %]" data-dow="[% p.dow | html %]" value="[% p.dow | html %]" class="skip" />
+            [% END %]
+            <label for="week_[% p.dow | html %]" class="inline">Week <b>#[% p.dow | html %]</b> ([% p.publicationdate | $KohaDates %])</label>
         </div>
-    </div>
+    [% END %]
 </div>
 <p>
     <em>Check weeks in the above list in order to keep them unpublished throughout upcoming renewals (permanent irregularities).</em>

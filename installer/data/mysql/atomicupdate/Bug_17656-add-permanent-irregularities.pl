@@ -13,7 +13,7 @@ return {
             $dbh->do(
                 q{
                 ALTER TABLE `subscription`
-                ADD permanent_irregularity MEDIUMTEXT
+                ADD permanent_irregularity MEDIUMTEXT COMMENT 'permanent irregularities for renewal'
                 AFTER irregularity
             }
             );
