@@ -207,6 +207,7 @@ Returns an array containing irregularities
 sub irregularities {
     my ($self) = @_;
 
+    return () unless $self->irregularity;
     return split( ';', $self->irregularity );
 }
 
@@ -219,6 +220,7 @@ Returns an array containing permanent irregularities
 sub permanent_irregularities {
     my ($self) = @_;
 
+    return () unless $self->permanent_irregularity;
     return split( ';', $self->permanent_irregularity );
 }
 
@@ -253,11 +255,13 @@ my @irregularities = $subscription->guess_irregularities
 sub guess_irregularities {
     my ($self) = @_;
 
+    my $enddate = $self->enddate;
+    return () unless $enddate;
+
     my @irregularities;
     my %permanent_irregularities = map { $_ => 1 } $self->permanent_irregularities;
 
     my $frequency    = $self->frequency;
-    my $enddate      = $self->enddate;
     my $nextexpected = C4::Serials::GetNextExpected( $self->id );
     my $date         = $nextexpected->{planneddate};
 
