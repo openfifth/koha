@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 3;
+use Test::More tests => 7;
 use Test::NoWarnings;
 use t::lib::TestBuilder;
 
@@ -35,167 +35,366 @@ my $builder = t::lib::TestBuilder->new;
 
 $schema->storage->txn_begin;
 
-my $biblio = $builder->build(
-    {
-        source => 'Biblio',
-    }
-);
+subtest 'irregularities() and permanent_irregularities() handle NULL and empty values' => sub {
+    plan tests => 6;
 
-my $frequency = $builder->build(
-    {
-        source => 'SubscriptionFrequency',
-        value  => {
-            unit          => 'day',
-            unitsperissue => 1,
-            issuesperunit => 1
+    my $sub_data = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                irregularity           => undef,
+                permanent_irregularity => undef,
+            }
         }
-    }
-);
+    );
+    my $sub = Koha::Subscriptions->find( $sub_data->{subscriptionid} );
 
-my $number_pattern = $builder->build(
-    {
-        source => 'SubscriptionNumberpattern',
-        value  => {
-            numberingmethod => 'No.{X}',
-            add1            => 1,
-            every1          => 1,
-            whenmorethan1   => 99999,
-            setto1          => 1
+    my @irreg = $sub->irregularities;
+    is_deeply( \@irreg, [], 'irregularities() returns empty list when column is NULL' );
+
+    my @perm = $sub->permanent_irregularities;
+    is_deeply( \@perm, [], 'permanent_irregularities() returns empty list when column is NULL' );
+
+    $sub->irregularity('');
+    @irreg = $sub->irregularities;
+    is_deeply( \@irreg, [], 'irregularities() returns empty list when column is empty string' );
+
+    $sub->permanent_irregularity('');
+    @perm = $sub->permanent_irregularities;
+    is_deeply( \@perm, [], 'permanent_irregularities() returns empty list when column is empty string' );
+
+    $sub->irregularity('3;4;7');
+    @irreg = $sub->irregularities;
+    is_deeply( \@irreg, [ '3', '4', '7' ], 'irregularities() returns correct values' );
+
+    $sub->permanent_irregularity('1;5');
+    @perm = $sub->permanent_irregularities;
+    is_deeply( \@perm, [ '1', '5' ], 'permanent_irregularities() returns correct values' );
+};
+
+subtest 'guess_irregularities() returns empty list when enddate is not set' => sub {
+    plan tests => 1;
+
+    my $sub_data = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                enddate                => undef,
+                permanent_irregularity => '3;4',
+            }
         }
-    }
-);
+    );
+    my $sub = Koha::Subscriptions->find( $sub_data->{subscriptionid} );
 
-my $subscription = $builder->build(
-    {
-        source => 'Subscription',
-        value  => {
-            biblionumber           => $biblio->{biblionumber},
-            startdate              => '2018-05-07',
-            weeklength             => 0,
-            monthlength            => 0,
-            numberlength           => 7,
-            periodicity            => $frequency->{id},
-            countissuesperunit     => 1,
-            status                 => 1,
-            lastvalue1             => 5,
-            lastvalue2             => 0,
-            innerloop1             => 0,
-            innerloop2             => 0,
-            innerloop3             => 0,
-            lastvalue3             => 0,
-            firstacquidate         => '2018-05-07',
-            irregularity           => '3;4',
-            permanent_irregularity => '3;4',
-            numberpattern          => $number_pattern->{id},
-            enddate                => '2018-05-13',
-            closed                 => 0
+    my @irreg = $sub->guess_irregularities;
+    is_deeply( \@irreg, [], 'guess_irregularities() returns empty list when enddate is NULL' );
+};
+
+subtest 'guess_irregularities() - daily subscription' => sub {
+
+    # Daily subscription: 2018-05-07 (Mon) to 2018-05-13 (Sun), 7 issues.
+    # permanent_irregularity = '3;4' means skip DOW 3 (Wed) and DOW 4 (Thu).
+    # After renewal from 2018-05-13 for 7 more issues (enddate becomes 2018-05-20),
+    # the next expected serial is on 2018-05-14 (Mon, issue 8).
+    # The loop identifies issue 10 (Wed 2018-05-16) and issue 11 (Thu 2018-05-17).
+
+    plan tests => 1;
+
+    my $biblio = $builder->build( { source => 'Biblio' } );
+
+    my $frequency = $builder->build(
+        {
+            source => 'SubscriptionFrequency',
+            value  => { unit => 'day', unitsperissue => 1, issuesperunit => 1 }
         }
-    }
-);
+    );
+    my $number_pattern = $builder->build(
+        {
+            source => 'SubscriptionNumberpattern',
+            value  => {
+                numberingmethod => 'No.{X}',
+                add1            => 1,
+                every1          => 1,
+                whenmorethan1   => 99999,
+                setto1          => 1
+            }
+        }
+    );
 
-$builder->build(
+    my $subscription = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                biblionumber           => $biblio->{biblionumber},
+                startdate              => '2018-05-07',
+                weeklength             => 0,
+                monthlength            => 0,
+                numberlength           => 7,
+                periodicity            => $frequency->{id},
+                countissuesperunit     => 1,
+                status                 => 1,
+                lastvalue1             => 5,
+                lastvalue2             => 0,
+                innerloop1             => 0,
+                innerloop2             => 0,
+                innerloop3             => 0,
+                lastvalue3             => 0,
+                firstacquidate         => '2018-05-07',
+                irregularity           => '3;4',
+                permanent_irregularity => '3;4',
+                numberpattern          => $number_pattern->{id},
+                enddate                => '2018-05-13',
+                closed                 => 0
+            }
+        }
+    );
+
+    for my $serial (
+        [ 'No.1', 1, 2, '2018-05-07' ],
+        [ 'No.2', 2, 2, '2018-05-08' ],
+        [ 'No.3', 3, 2, '2018-05-11' ],
+        [ 'No.4', 4, 2, '2018-05-12' ],
+        [ 'No.5', 5, 2, '2018-05-13' ],
+        [ 'No.6', 6, 1, '2018-05-14' ],    # expected
+        )
     {
-        source => 'Serial',
-        value  => {
-            biblionumber   => $biblio->{biblionumber},
+        my ( $seq, $x, $status, $date ) = @$serial;
+        $builder->build(
+            {
+                source => 'Serial',
+                value  => {
+                    biblionumber   => $biblio->{biblionumber},
+                    subscriptionid => $subscription->{subscriptionid},
+                    serialseq      => $seq,
+                    serialseq_x    => $x,
+                    status         => $status,
+                    planneddate    => $date,
+                    publisheddate  => $date,
+                }
+            }
+        );
+    }
+
+    C4::Serials::ReNewSubscription(
+        {
             subscriptionid => $subscription->{subscriptionid},
-            serialseq      => 'No.1',
-            serialseq_x    => 1,
-            status         => 2,
-            planneddate    => '2018-05-07',
-            publisheddate  => '2018-05-07',
+            user           => undef,
+            startdate      => $subscription->{enddate},
+            numberlength   => $subscription->{numberlength},
+            weeklength     => $subscription->{weeklength},
+            monthlength    => $subscription->{monthlength},
         }
-    }
-);
+    );
 
-$builder->build(
+    my $s              = Koha::Subscriptions->find( $subscription->{subscriptionid} );
+    my $irregularities = join( ';', $s->guess_irregularities );
+    is( $irregularities, '10;11', 'Daily: irregularities correctly recomputed after renewal (Wed=10, Thu=11)' );
+};
+
+subtest 'guess_irregularities() - weekly subscription' => sub {
+
+    # Weekly subscription: 2018-01-01 (week 1) to 2018-01-29 (week 5), 4 issues.
+    # permanent_irregularity = '5;6' means skip week 5 and week 6 of the year.
+    # After renewal from 2018-01-29 for 4 more issues (enddate becomes 2018-02-26),
+    # the next expected serial is 2018-01-22 (week 4, issue 4).
+    # The loop identifies issue 5 (2018-01-29, week 5) and issue 6 (2018-02-05, week 6).
+
+    plan tests => 1;
+
+    my $biblio = $builder->build( { source => 'Biblio' } );
+
+    my $frequency = $builder->build(
+        {
+            source => 'SubscriptionFrequency',
+            value  => { unit => 'week', unitsperissue => 1, issuesperunit => 1 }
+        }
+    );
+    my $number_pattern = $builder->build(
+        {
+            source => 'SubscriptionNumberpattern',
+            value  => {
+                numberingmethod => 'No.{X}',
+                add1            => 1,
+                every1          => 1,
+                whenmorethan1   => 99999,
+                setto1          => 1
+            }
+        }
+    );
+
+    my $subscription = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                biblionumber           => $biblio->{biblionumber},
+                startdate              => '2018-01-01',
+                weeklength             => 0,
+                monthlength            => 0,
+                numberlength           => 4,
+                periodicity            => $frequency->{id},
+                countissuesperunit     => 1,
+                status                 => 1,
+                lastvalue1             => 3,
+                lastvalue2             => 0,
+                innerloop1             => 0,
+                innerloop2             => 0,
+                innerloop3             => 0,
+                lastvalue3             => 0,
+                firstacquidate         => '2018-01-01',
+                irregularity           => '',
+                permanent_irregularity => '5;6',
+                numberpattern          => $number_pattern->{id},
+                enddate                => '2018-01-29',
+                closed                 => 0
+            }
+        }
+    );
+
+    for my $serial (
+        [ 'No.1', 1, 2, '2018-01-01' ],
+        [ 'No.2', 2, 2, '2018-01-08' ],
+        [ 'No.3', 3, 2, '2018-01-15' ],
+        [ 'No.4', 4, 1, '2018-01-22' ],    # expected
+        )
     {
-        source => 'Serial',
-        value  => {
-            biblionumber   => $biblio->{biblionumber},
+        my ( $seq, $x, $status, $date ) = @$serial;
+        $builder->build(
+            {
+                source => 'Serial',
+                value  => {
+                    biblionumber   => $biblio->{biblionumber},
+                    subscriptionid => $subscription->{subscriptionid},
+                    serialseq      => $seq,
+                    serialseq_x    => $x,
+                    status         => $status,
+                    planneddate    => $date,
+                    publisheddate  => $date,
+                }
+            }
+        );
+    }
+
+    C4::Serials::ReNewSubscription(
+        {
             subscriptionid => $subscription->{subscriptionid},
-            serialseq      => 'No.2',
-            serialseq_x    => 2,
-            status         => 2,
-            planneddate    => '2018-05-08',
-            publisheddate  => '2018-05-08',
+            user           => undef,
+            startdate      => $subscription->{enddate},
+            numberlength   => $subscription->{numberlength},
+            weeklength     => $subscription->{weeklength},
+            monthlength    => $subscription->{monthlength},
         }
-    }
-);
+    );
 
-$builder->build(
+    my $s              = Koha::Subscriptions->find( $subscription->{subscriptionid} );
+    my $irregularities = join( ';', $s->guess_irregularities );
+    is(
+        $irregularities, '5;6',
+        'Weekly: irregularities correctly recomputed after renewal (week 5 = issue 5, week 6 = issue 6)'
+    );
+};
+
+subtest 'guess_irregularities() - monthly subscription' => sub {
+
+    # Monthly subscription: 2018-01-01 to 2018-07-01, 6 issues.
+    # permanent_irregularity = '9;10' means skip month 9 (Sep) and month 10 (Oct).
+    # After renewal from 2018-07-01 for 6 more issues (enddate becomes 2019-01-01),
+    # the next expected serial is 2018-06-01 (month 6, issue 6).
+    # The loop identifies issue 9 (2018-09-01, Sep) and issue 10 (2018-10-01, Oct).
+
+    plan tests => 1;
+
+    my $biblio = $builder->build( { source => 'Biblio' } );
+
+    my $frequency = $builder->build(
+        {
+            source => 'SubscriptionFrequency',
+            value  => { unit => 'month', unitsperissue => 1, issuesperunit => 1 }
+        }
+    );
+    my $number_pattern = $builder->build(
+        {
+            source => 'SubscriptionNumberpattern',
+            value  => {
+                numberingmethod => 'No.{X}',
+                add1            => 1,
+                every1          => 1,
+                whenmorethan1   => 99999,
+                setto1          => 1
+            }
+        }
+    );
+
+    my $subscription = $builder->build(
+        {
+            source => 'Subscription',
+            value  => {
+                biblionumber           => $biblio->{biblionumber},
+                startdate              => '2018-01-01',
+                weeklength             => 0,
+                monthlength            => 0,
+                numberlength           => 6,
+                periodicity            => $frequency->{id},
+                countissuesperunit     => 1,
+                status                 => 1,
+                lastvalue1             => 5,
+                lastvalue2             => 0,
+                innerloop1             => 0,
+                innerloop2             => 0,
+                innerloop3             => 0,
+                lastvalue3             => 0,
+                firstacquidate         => '2018-01-01',
+                irregularity           => '',
+                permanent_irregularity => '9;10',
+                numberpattern          => $number_pattern->{id},
+                enddate                => '2018-07-01',
+                closed                 => 0
+            }
+        }
+    );
+
+    for my $serial (
+        [ 'No.1', 1, 2, '2018-01-01' ],
+        [ 'No.2', 2, 2, '2018-02-01' ],
+        [ 'No.3', 3, 2, '2018-03-01' ],
+        [ 'No.4', 4, 2, '2018-04-01' ],
+        [ 'No.5', 5, 2, '2018-05-01' ],
+        [ 'No.6', 6, 1, '2018-06-01' ],    # expected
+        )
     {
-        source => 'Serial',
-        value  => {
-            biblionumber   => $biblio->{biblionumber},
+        my ( $seq, $x, $status, $date ) = @$serial;
+        $builder->build(
+            {
+                source => 'Serial',
+                value  => {
+                    biblionumber   => $biblio->{biblionumber},
+                    subscriptionid => $subscription->{subscriptionid},
+                    serialseq      => $seq,
+                    serialseq_x    => $x,
+                    status         => $status,
+                    planneddate    => $date,
+                    publisheddate  => $date,
+                }
+            }
+        );
+    }
+
+    C4::Serials::ReNewSubscription(
+        {
             subscriptionid => $subscription->{subscriptionid},
-            serialseq      => 'No.3',
-            serialseq_x    => 3,
-            status         => 2,
-            planneddate    => '2018-05-11',
-            publisheddate  => '2018-05-11',
+            user           => undef,
+            startdate      => $subscription->{enddate},
+            numberlength   => $subscription->{numberlength},
+            weeklength     => $subscription->{weeklength},
+            monthlength    => $subscription->{monthlength},
         }
-    }
-);
+    );
 
-$builder->build(
-    {
-        source => 'Serial',
-        value  => {
-            biblionumber   => $biblio->{biblionumber},
-            subscriptionid => $subscription->{subscriptionid},
-            serialseq      => 'No.4',
-            serialseq_x    => 4,
-            status         => 2,
-            planneddate    => '2018-05-12',
-            publisheddate  => '2018-05-12',
-        }
-    }
-);
-
-$builder->build(
-    {
-        source => 'Serial',
-        value  => {
-            biblionumber   => $biblio->{biblionumber},
-            subscriptionid => $subscription->{subscriptionid},
-            serialseq      => 'No.5',
-            serialseq_x    => 5,
-            status         => 2,
-            planneddate    => '2018-05-13',
-            publisheddate  => '2018-05-13',
-        }
-    }
-);
-
-$builder->build(
-    {
-        source => 'Serial',
-        value  => {
-            biblionumber   => $biblio->{biblionumber},
-            subscriptionid => $subscription->{subscriptionid},
-            serialseq      => 'No.6',
-            serialseq_x    => 6,
-            status         => 1,
-            planneddate    => '2018-05-14',
-            publisheddate  => '2018-05-14',
-        }
-    }
-);
-
-C4::Serials::ReNewSubscription(
-    {
-        subscriptionid => $subscription->{subscriptionid},
-        user           => undef,
-        startdate      => $subscription->{enddate},
-        numberlength   => $subscription->{numberlength},
-        weeklength     => $subscription->{weeklength},
-        monthlength    => $subscription->{monthlength},
-    }
-);
-
-my $s              = Koha::Subscriptions->find( $subscription->{subscriptionid} );
-my $irregularities = join( ';', $s->guess_irregularities );
-is( $irregularities, '10;11', 'Irregularities have been updated' );
+    my $s              = Koha::Subscriptions->find( $subscription->{subscriptionid} );
+    my $irregularities = join( ';', $s->guess_irregularities );
+    is(
+        $irregularities, '9;10',
+        'Monthly: irregularities correctly recomputed after renewal (Sep=issue 9, Oct=issue 10)'
+    );
+};
 
 $schema->storage->txn_rollback;
