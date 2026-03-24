@@ -34,7 +34,7 @@ use CGI         qw ( -utf8 );
 use Date::Calc  qw( Add_Delta_Days Add_Delta_YM Day_of_Week Delta_Days );
 use C4::Auth    qw( get_template_and_user );
 use C4::Output  qw( output_html_with_http_headers );
-use C4::Serials qw( GetSubscription GetFictiveIssueNumber GetSeq GetSubscriptionIrregularities GetNextDate GetNextSeq );
+use C4::Serials qw( GetSubscription GetFictiveIssueNumber GetSeq GetNextDate GetNextSeq );
 use C4::Serials::Frequency;
 use Koha::DateUtils qw( dt_from_string );
 

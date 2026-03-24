@@ -40,7 +40,6 @@ BEGIN {
         GetSubscriptionLength ReNewSubscription  GetLateOrMissingIssues
         GetSerialInformation                   AddItem2Serial
         PrepareSerialsData GetNextExpected    ModNextExpected
-        GetSubscriptionIrregularities
         GetPreviousSerialid
 
         GetSuppliersWithLateIssues
@@ -51,8 +50,7 @@ BEGIN {
         HasItems
 
         findSerialsByStatus
-        &subscriptionCurrentlyOnOrder
-        &issue_number
+        issue_number
 
     );
 }
