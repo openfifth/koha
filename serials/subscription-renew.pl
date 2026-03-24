@@ -55,7 +55,8 @@ use C4::Serials qw( GetSubscription GetSubscriptionLength NewSubscription ReNewS
 use C4::Serials::Frequency;
 use C4::Serials::Numberpattern;
 use Koha::DateUtils qw( dt_from_string output_pref );
-use Date::Calc      qw(Today Day_of_Year Week_of_Year Add_Delta_Days Add_Delta_YM);
+use Koha::Subscriptions;
+use Date::Calc qw(Today Day_of_Year Week_of_Year Add_Delta_Days Add_Delta_YM);
 
 my $query = CGI->new;
 my $dbh   = C4::Context->dbh;
@@ -89,7 +90,6 @@ if ( $op eq "cud-renew" ) {
         print $query->redirect("/cgi-bin/koha/serials/subscription-detail.pl?subscriptionid=$subscriptionid");
     }
 
-    my @irregularities = $query->param('irregularity');
     my $startdate = output_pref( { str => scalar $query->param('startdate'), dateonly => 1, dateformat => 'iso' } );
     ( $numberlength, $weeklength, $monthlength ) = GetSubscriptionLength( $subtype, $sublength );
     ReNewSubscription(
@@ -104,6 +104,13 @@ if ( $op eq "cud-renew" ) {
             branchcode     => $branchcode
         }
     );
+
+    my $subscription_o           = Koha::Subscriptions->find($subscriptionid);
+    my @permanent_irregularities = $query->multi_param('permanent_irregularity');
+    $subscription_o->permanent_irregularity( join( ';', @permanent_irregularities ) );
+    my @irregularities = $subscription_o->guess_irregularities;
+    $subscription_o->irregularity( join( ';', @irregularities ) );
+    $subscription_o->store;
 } elsif ( $op eq 'cud-multi_renew' ) {
     for my $subscriptionid (@subscriptionids) {
         my $subscription = GetSubscription($subscriptionid);
@@ -121,9 +128,7 @@ if ( $op eq "cud-renew" ) {
         );
 
         $subscription = Koha::Subscriptions->find($subscriptionid);
-        my @irregularities           = $subscription->guess_irregularities;
-        my @permanent_irregularities = $query->param('permanent_irregularity');
-        $subscription->permanent_irregularity( join( ';', @permanent_irregularities ) );
+        my @irregularities = $subscription->guess_irregularities;
         $subscription->irregularity( join( ';', @irregularities ) );
         $subscription->store;
     }
