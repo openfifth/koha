@@ -28,7 +28,7 @@ use Koha::AuthorisedValues;
 
 =head1 DESCRIPTION
 
-This plugin is based on authorised values from INVENTORY.
+This plugin is based on authorised values from INVENTORY_SPACING.
 It is used for stocknumber computation.
 
 If no prefix is submitted, or the prefix does contain only
@@ -46,7 +46,7 @@ my $builder = sub {
     my ($params) = @_;
 
     my @options_array;
-    my @av = Koha::AuthorisedValues->search({ category => 'INVENTORY_SPACING' })->as_list;
+    my @av = Koha::AuthorisedValues->search( { category => 'INVENTORY_SPACING' } )->as_list;
 
     push @options_array, "<option value=''>Select an authorised value</option>";
     for my $r (@av) {
