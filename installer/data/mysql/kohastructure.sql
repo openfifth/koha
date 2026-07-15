@@ -4765,6 +4765,7 @@ CREATE TABLE `library_groups` (
   `ft_local_float_group` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Use this group to identify libraries as part of float group',
   `ft_reports` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Use this group to limit report access by library group',
   `ft_record_source_editing` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Use this group to identify libraries allowed to edit records from locked record sources',
+  `ft_ill_group` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Use this group to scope searches for ILL requests',
   `created_on` timestamp NULL DEFAULT NULL COMMENT 'Date and time of creation',
   `updated_on` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp() COMMENT 'Date and time of last',
   PRIMARY KEY (`id`),
