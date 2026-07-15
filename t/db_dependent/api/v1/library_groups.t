@@ -101,6 +101,7 @@ subtest 'list() q filter tests' => sub {
         is_local_hold_group            => 'ft_local_hold_group',
         is_local_float_group           => 'ft_local_float_group',
         is_record_source_editing_group => 'ft_record_source_editing',
+        is_ill_group                   => 'ft_ill_group',
     );
 
     plan tests => 3 * 2 * scalar( keys %flags ) + 3;
