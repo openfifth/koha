@@ -795,6 +795,21 @@ __PACKAGE__->might_have(
   { cascade_copy => 0, cascade_delete => 0 },
 );
 
+=head2 item_biblio_links
+
+Type: has_many
+
+Related object: L<Koha::Schema::Result::ItemBiblioLink>
+
+=cut
+
+__PACKAGE__->has_many(
+  "item_biblio_links",
+  "Koha::Schema::Result::ItemBiblioLink",
+  { "foreign.itemnumber" => "self.itemnumber" },
+  { cascade_copy => 0, cascade_delete => 0 },
+);
+
 =head2 item_bundles_hosts
 
 Type: has_many
