@@ -444,6 +444,14 @@ function onInputKeyDown(e: KeyboardEvent): void {
     });
 }
 
+function clearPendingSelection(fp: Instance, target: HTMLElement | null): void {
+    const focusedDate = target?.closest<DayElement>(".flatpickr-day")?.dateObj;
+    fp.clear(true, false);
+    if (!focusedDate) return;
+    const restoredDay = dayElementForDate(fp, focusedDate);
+    if (restoredDay) focusDayElement(fp, restoredDay);
+}
+
 /**
  * Handle date movement, selection, month movement, and dismissal.
  *
@@ -454,15 +462,15 @@ function onCalendarKeyDown(e: KeyboardEvent): void {
     const fp = fpInstance.value;
     if (!fp) return;
 
+    const target = e.target as HTMLElement | null;
+
     if (e.key === "Escape") {
+        if (fp.selectedDates.length !== 1) return;
         stopKeyboardEvent(e);
-        // Nothing to close (the calendar is always visible) - just return
-        // keyboard focus to the input, a reasonable "step back out" gesture.
-        keyboardInputElement?.focus();
+        clearPendingSelection(fp, target);
         return;
     }
 
-    const target = e.target as HTMLElement | null;
     const monthControl = target?.closest<HTMLElement>(
         ".flatpickr-prev-month, .flatpickr-next-month"
     );

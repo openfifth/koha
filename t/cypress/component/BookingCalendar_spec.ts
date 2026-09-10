@@ -248,8 +248,6 @@ describe("BookingCalendar", () => {
             pressKey("PageUp", 33);
             cy.focused().should("have.attr", "aria-label", "March 9, 2026");
 
-            // Escape returns focus to the input - there's nothing to close,
-            // the calendar stays exactly as visible as it was.
             pressKey("Escape", 27);
             cy.get(".flatpickr-calendar.open").should("exist");
             cy.focused().should("have.attr", "id", "booking_period");
@@ -282,6 +280,24 @@ describe("BookingCalendar", () => {
 
             day("March 10, 2026").click();
             cy.focused().should("have.attr", "aria-label", "March 10, 2026");
+        });
+
+        it("clears a half-made selection on Escape before leaving the grid", () => {
+            const onUpdate = cy.stub().as("onUpdate");
+            mountCalendar({ "onUpdate:modelValue": onUpdate });
+
+            cy.get("#booking_period").focus();
+            pressKey("ArrowDown", 40);
+            pressKey("ArrowRight", 39);
+            pressKey("Enter", 13);
+            cy.get("@onUpdate").its("lastCall.args.0").should("have.length", 1);
+
+            pressKey("Escape", 27);
+            cy.get("@onUpdate").its("lastCall.args.0").should("be.null");
+            cy.focused().should("have.attr", "aria-label", "March 2, 2026");
+
+            pressKey("Escape", 27);
+            cy.focused().should("have.id", "booking_period");
         });
 
         it("focuses disabled conflict days and reports blocked selection", () => {
