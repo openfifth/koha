@@ -276,6 +276,14 @@ describe("BookingCalendar", () => {
             cy.focused().should("have.attr", "id", "booking_period");
         });
 
+        it("keeps focus on a day picked with the mouse", () => {
+            mountCalendar();
+            openCalendar();
+
+            day("March 10, 2026").click();
+            cy.focused().should("have.attr", "aria-label", "March 10, 2026");
+        });
+
         it("focuses disabled conflict days and reports blocked selection", () => {
             const onHover = cy.stub().as("onHover");
             const onBlocked = cy.stub().as("onBlocked");

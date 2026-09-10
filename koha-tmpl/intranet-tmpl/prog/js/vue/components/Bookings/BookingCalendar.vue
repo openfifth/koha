@@ -768,9 +768,18 @@ function handleReady(_d: Date[], _s: string, fp: Instance): void {
 function handleChange(
     selectedDates: Date[],
     _dateStr: string,
-    _fp: Instance
+    fp: Instance
 ): void {
     emit("update:modelValue", normalizeOutput(selectedDates));
+    refocusPickedDay(fp);
+}
+
+function refocusPickedDay(fp: Instance): void {
+    const picked = fp.latestSelectedDateObj;
+    if (!picked) return;
+    if (document.activeElement !== document.body) return;
+    const pickedDay = dayElementForDate(fp, picked);
+    if (pickedDay) focusDayElement(fp, pickedDay);
 }
 
 /**
