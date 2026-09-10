@@ -26,17 +26,27 @@ class HttpClient {
         return token !== null ? token : options.csrfToken || null;
     }
 
+    /**
+     * @param {Object} [config] - Per-request behaviour switches
+     * @param {boolean} [config.suppressDefaultErrorDialog] - Skip the
+     *     page-level error message; for callers that present errors
+     *     themselves. The error is still thrown, with the response status
+     *     and Koha error_code attached.
+     * @param {AbortSignal} [config.signal] - Cancels the underlying fetch.
+     */
     async _fetchJSON(
         endpoint,
         headers = {},
         options = {},
         return_response = false,
-        mark_submitting = false
+        mark_submitting = false,
+        config = {}
     ) {
         let res, error;
         if (mark_submitting) submitting();
         await fetch(this._baseURL + endpoint, {
             ...options,
+            ...(config.signal ? { signal: config.signal } : {}),
             headers: { ...this._headers, ...headers },
         })
             .then(response => {
@@ -84,7 +94,12 @@ class HttpClient {
             })
             .catch(err => {
                 error = err;
-                if (err?.name !== "AbortError") setError(err);
+                if (
+                    err?.name !== "AbortError" &&
+                    !config.suppressDefaultErrorDialog
+                ) {
+                    setError(err);
+                }
             })
             .then(() => {
                 if (mark_submitting) submitted();
@@ -104,7 +119,8 @@ class HttpClient {
                 method: "GET",
             },
             params.return_response ?? false,
-            params.mark_submitting ?? false
+            params.mark_submitting ?? false,
+            params.config ?? {}
         );
     }
 
@@ -125,7 +141,8 @@ class HttpClient {
                 method: "GET",
             },
             params.return_response ?? false,
-            params.mark_submitting ?? false
+            params.mark_submitting ?? false,
+            params.config ?? {}
         );
     }
 
@@ -146,7 +163,8 @@ class HttpClient {
                 method: "POST",
             },
             params.return_response ?? false,
-            params.mark_submitting ?? true
+            params.mark_submitting ?? true,
+            params.config ?? {}
         );
     }
 
@@ -167,7 +185,8 @@ class HttpClient {
                 method: "PUT",
             },
             params.return_response ?? false,
-            params.mark_submitting ?? true
+            params.mark_submitting ?? true,
+            params.config ?? {}
         );
     }
 
@@ -183,7 +202,8 @@ class HttpClient {
                 method: "DELETE",
             },
             params.return_response ?? true,
-            params.mark_submitting ?? true
+            params.mark_submitting ?? true,
+            params.config ?? {}
         );
     }
 
@@ -194,7 +214,8 @@ class HttpClient {
             params.headers,
             {},
             params.return_response ?? true,
-            params.mark_submitting ?? false
+            params.mark_submitting ?? false,
+            params.config ?? {}
         ).then(
             response => {
                 if (response) {
@@ -211,11 +232,18 @@ class HttpClient {
                 ? params.body
                 : JSON.stringify(params.body)
             : undefined;
-        return this._fetchJSON(params.endpoint, params.headers, {
-            ...params.options,
-            body,
-            method: "PATCH",
-        });
+        return this._fetchJSON(
+            params.endpoint,
+            params.headers,
+            {
+                ...params.options,
+                body,
+                method: "PATCH",
+            },
+            params.return_response ?? false,
+            params.mark_submitting ?? false,
+            params.config ?? {}
+        );
     }
 }
 
