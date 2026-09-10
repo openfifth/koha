@@ -38,7 +38,6 @@ export const APIClient = {
     sip2: new SIP2APIClient(HttpClient),
     preservation: new PreservationAPIClient(HttpClient),
     record_sources: new RecordSourcesAPIClient(HttpClient),
-    circRule: new CircRuleAPIClient(HttpClient),
 };
 
 export default APIClient;
