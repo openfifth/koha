@@ -563,11 +563,14 @@ describe("Booking Modal Date Picker Tests", () => {
         cy.get("@dateTestFlatpickr").should($el => {
             const fp = $el[0]._flatpickr;
             // Ensure calendar shows the start date's month
-            if (
-                fp.currentMonth !== clearZoneStart.month() ||
-                fp.currentYear !== clearZoneStart.year()
-            ) {
-                fp.jumpToDate(clearZoneStart.toDate());
+            const firstMonth = fp.currentYear * 12 + fp.currentMonth;
+            const targetMonth =
+                clearZoneStart.year() * 12 + clearZoneStart.month();
+            const monthShown =
+                targetMonth >= firstMonth &&
+                targetMonth < firstMonth + fp.config.showMonths;
+            if (!monthShown) {
+                fp.jumpToDate(clearZoneStart.format("YYYY-MM-DD"));
                 throw new Error("Jumped to target month, retrying assertion");
             }
 

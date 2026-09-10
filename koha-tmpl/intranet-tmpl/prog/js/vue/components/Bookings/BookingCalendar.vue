@@ -1027,7 +1027,9 @@ function scheduleRedraw(): void {
         // rules. The prop remains the source of truth, especially in edit
         // mode where the existing range must stay visible during contextual
         // refreshes.
-        applyExternalValue(props.modelValue ?? null);
+        if (!sameSelection(fp.selectedDates, props.modelValue ?? null)) {
+            applyExternalValue(props.modelValue ?? null);
+        }
         fp.redraw();
         syncCalendarKeyboardSemantics(fp);
         const restoredDay = focusedDate
@@ -1065,10 +1067,18 @@ watch(
     }
 );
 
+function sameSelection(current: Date[], next: SelectedRange): boolean {
+    const nextDates = (next ?? []).filter(date => date != null);
+    if (nextDates.length !== current.length) return false;
+    return nextDates.every((date, i) => ymdKey(date) === ymdKey(current[i]));
+}
+
 watch(
     () => props.modelValue,
     v => {
-        if (!fpInstance.value) return;
+        const fp = fpInstance.value;
+        if (!fp) return;
+        if (sameSelection(fp.selectedDates, v ?? null)) return;
         applyExternalValue(v ?? null);
     },
     { deep: false }

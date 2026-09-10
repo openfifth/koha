@@ -32,7 +32,6 @@
                     <BookingCalendar
                         ref="pickerRef"
                         :model-value="pickerModelValue"
-                        :viewport="initialViewport"
                         :min-date="minDate"
                         :disabled="composedDisabled"
                         :markers-by-date="markersByDate"
@@ -346,15 +345,6 @@ const constraintParts = computed((): string[] => {
     }
 
     return parts;
-});
-
-const initialViewport = computed(() => {
-    const v = pickerModelValue.value;
-    const anchor = Array.isArray(v) ? v[0] : v;
-    if (anchor instanceof Date) {
-        return { year: anchor.getFullYear(), month: anchor.getMonth() };
-    }
-    return undefined;
 });
 
 // BookingCalendar accepts a (Date) => DisabledSpec | null function for `:disabled`.

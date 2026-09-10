@@ -74,6 +74,49 @@ describe("BookingCalendar", () => {
             day("March 10, 2026").should("have.class", "startRange");
         });
 
+        it("keeps both months on screen when a day in the second month is picked", () => {
+            cy.mount({
+                components: { BookingCalendar },
+                data: () => ({
+                    range: null,
+                    marks: new Map(),
+                    viewport: MARCH_2026,
+                }),
+                template: `
+                    <BookingCalendar
+                        v-model="range"
+                        :class-by-date="marks"
+                        :viewport="viewport"
+                        min-date="2026-03-01"
+                    />
+                `,
+            }).then(({ wrapper }) => {
+                openCalendar();
+                cy.get(".flatpickr-month")
+                    .eq(1)
+                    .should("contain.text", "April");
+                day("April 10, 2026").click();
+                day("April 10, 2026")
+                    .should("have.class", "selected")
+                    .then(() => {
+                        wrapper.vm.marks = new Map([["2026-04-11", "preview"]]);
+                    });
+            });
+
+            day("April 11, 2026").should("have.class", "preview");
+            cy.get(".flatpickr-month").eq(0).should("contain.text", "March");
+            cy.get(".flatpickr-month").eq(1).should("contain.text", "April");
+        });
+
+        it("still jumps to an applied range that is not on screen", () => {
+            mountCalendar().then(({ wrapper }) => {
+                openCalendar();
+                wrapper.setProps({ modelValue: [new Date("2026-07-10")] });
+            });
+
+            cy.get(".flatpickr-month").eq(0).should("contain.text", "July");
+        });
+
         it("preserves an edit range when disable rules refresh", () => {
             mountCalendar({
                 modelValue: [new Date("2026-03-10"), new Date("2026-03-14")],
