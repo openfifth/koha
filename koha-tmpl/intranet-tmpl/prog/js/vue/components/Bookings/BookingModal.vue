@@ -6,6 +6,7 @@
         role="dialog"
         :aria-labelledby="titleId"
         @keydown.esc="handleEscape"
+        @focusout="handleFocusOut"
     >
         <div class="modal-dialog" :class="`modal-${size}`" role="document">
             <div class="modal-content">
@@ -211,6 +212,15 @@ function handleEscape(e: KeyboardEvent): void {
         return;
     }
     modalElement.value?.focus();
+}
+
+function handleFocusOut(e: FocusEvent): void {
+    if (e.relatedTarget) return;
+    requestAnimationFrame(() => {
+        if (!formActive.value) return;
+        if (document.activeElement !== document.body) return;
+        modalElement.value?.focus();
+    });
 }
 
 /**

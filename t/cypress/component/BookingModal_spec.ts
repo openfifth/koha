@@ -153,6 +153,16 @@ describe("BookingModal", () => {
         });
     });
 
+    it("takes focus back when a control blurs to the body, so Escape still closes", () => {
+        const onClose = cy.stub().as("onClose");
+        mountModal({ open: true, onClose });
+
+        cy.get("[data-test=field]").focus().blur();
+        cy.focused().should("have.class", "modal");
+        cy.focused().trigger("keydown", { key: "Escape", keyCode: 27 });
+        cy.get("@onClose").should("have.been.calledOnce");
+    });
+
     it("closes on Escape from a read-only input", () => {
         const onClose = cy.stub().as("onClose");
         mountModal({ open: true, onClose });
