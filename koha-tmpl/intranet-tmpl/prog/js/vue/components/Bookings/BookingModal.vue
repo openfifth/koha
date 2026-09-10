@@ -5,6 +5,7 @@
         tabindex="-1"
         role="dialog"
         :aria-labelledby="titleId"
+        @keydown.esc="handleEscape"
     >
         <div class="modal-dialog" :class="`modal-${size}`" role="document">
             <div class="modal-content">
@@ -151,6 +152,9 @@ const titleId = `booking-modal-title-${useId()}`;
 let bsModal: InstanceType<typeof window.bootstrap.Modal> | null = null;
 let returnFocusTo: HTMLElement | null = null;
 
+const EDITING_CONTROL_SELECTOR =
+    'input:not([readonly]), select, textarea, [contenteditable="true"], .v-select';
+
 const modalTitle = computed(
     () =>
         props.title ||
@@ -198,6 +202,17 @@ function handleClose(): void {
     hideModal();
 }
 
+function handleEscape(e: KeyboardEvent): void {
+    e.stopImmediatePropagation();
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    const editingControl = target?.closest(EDITING_CONTROL_SELECTOR);
+    if (!editingControl) {
+        handleClose();
+        return;
+    }
+    modalElement.value?.focus();
+}
+
 /**
  * Forward a successful booking write and close the modal.
  *
@@ -234,6 +249,7 @@ onMounted(() => {
     if (!modalElement.value) return;
     bsModal = new window.bootstrap.Modal(modalElement.value, {
         backdrop: "static",
+        keyboard: false,
     });
     modalElement.value.addEventListener("hidden.bs.modal", handleHidden);
     if (props.open) showModal();

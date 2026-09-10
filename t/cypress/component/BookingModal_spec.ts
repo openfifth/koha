@@ -26,6 +26,8 @@ const BookingFormStub = {
     },
     template: `
         <form id="form-booking">
+            <input data-test="field" type="text" />
+            <input data-test="display" type="text" readonly />
             <button
                 data-test="emit-submitted"
                 type="button"
@@ -121,17 +123,43 @@ describe("BookingModal", () => {
         cy.then(() => {
             expect(ModalStub.latest.options).to.deep.equal({
                 backdrop: "static",
+                keyboard: false,
             });
             expect(ModalStub.latest.showCalls).to.equal(1);
         });
     });
 
-    it("leaves Escape-to-close at Bootstrap's default (not disabled)", () => {
-        mountModal({ open: true });
-
-        cy.then(() => {
-            expect(ModalStub.latest.options).to.not.have.property("keyboard");
+    it("steps Escape out of a focused control before closing", () => {
+        const onClose = cy.stub().as("onClose");
+        const laterListener = cy.stub().as("laterListener");
+        mountModal({ open: true, onClose });
+        cy.get(".modal").then($modal => {
+            $modal[0].addEventListener("keydown", laterListener);
         });
+
+        cy.get("[data-test=field]").focus();
+        cy.focused().trigger("keydown", { key: "Escape", keyCode: 27 });
+        cy.focused().should("have.class", "modal");
+        cy.get("@onClose").should("not.have.been.called");
+        cy.get("@laterListener").should("not.have.been.called");
+        cy.then(() => {
+            expect(ModalStub.latest.hideCalls).to.equal(0);
+        });
+
+        cy.focused().trigger("keydown", { key: "Escape", keyCode: 27 });
+        cy.get("@onClose").should("have.been.calledOnce");
+        cy.then(() => {
+            expect(ModalStub.latest.hideCalls).to.equal(1);
+        });
+    });
+
+    it("closes on Escape from a read-only input", () => {
+        const onClose = cy.stub().as("onClose");
+        mountModal({ open: true, onClose });
+
+        cy.get("[data-test=display]").focus();
+        cy.focused().trigger("keydown", { key: "Escape", keyCode: 27 });
+        cy.get("@onClose").should("have.been.calledOnce");
     });
 
     it("deactivates the form and emits close only after Bootstrap hides", () => {

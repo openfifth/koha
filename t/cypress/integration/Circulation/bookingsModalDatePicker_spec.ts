@@ -183,31 +183,40 @@ describe("Booking Modal Date Picker Tests", () => {
         cy.get("#booking_period").should("not.have.value", "");
     });
 
-    it("stays visible on Escape and on a click elsewhere in the same modal", () => {
-        // The inline calendar never closes; Escape from a day returns
-        // focus to the input.
+    it("clears a pending start on Escape, then closes the modal", () => {
         const fixedToday = pinnedToday();
         cy.clock(fixedToday.toDate(), ["Date"]);
+        const pressEscapeOnFocusedDay = () => {
+            cy.focused().should("have.class", "flatpickr-day");
+            cy.window().then(win => {
+                win.document.activeElement.dispatchEvent(
+                    new win.KeyboardEvent("keydown", {
+                        key: "Escape",
+                        code: "Escape",
+                        keyCode: 27,
+                        bubbles: true,
+                        cancelable: true,
+                    })
+                );
+            });
+        };
 
         setupModalForDateTesting();
 
         cy.get(".flatpickr-calendar.open").should("be.visible");
-        cy.get(".flatpickr-day:not(.hidden):not(.flatpickr-disabled)")
-            .first()
-            .focus()
-            .should("have.focus")
-            .trigger("keydown", {
-                key: "Escape",
-                code: "Escape",
-                keyCode: 27,
-                which: 27,
-            });
-        cy.focused().should("have.attr", "id", "booking_period");
-        cy.get(".flatpickr-calendar.open").should("be.visible");
-
         cy.get("booking-modal .modal .modal-header").click();
         cy.get(".flatpickr-calendar.open").should("be.visible");
+
+        cy.get(".flatpickr-day:not(.hidden):not(.flatpickr-disabled)")
+            .first()
+            .click();
+        cy.get("#booking_period").should("not.have.value", "");
+        pressEscapeOnFocusedDay();
         cy.get("#booking_period").should("have.value", "");
+        cy.get(".flatpickr-calendar.open").should("be.visible");
+
+        pressEscapeOnFocusedDay();
+        cy.get("booking-modal .modal").should("not.have.class", "show");
     });
 
     it("should initialize flatpickr with correct future-date constraints", () => {
