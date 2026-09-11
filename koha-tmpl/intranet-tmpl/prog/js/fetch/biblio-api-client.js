@@ -107,6 +107,30 @@ export class BiblioAPIClient {
                 }),
         };
     }
+
+    get item_biblio_links() {
+        return {
+            create: (biblio_id, body, params = {}) =>
+                this.httpClient.post({
+                    endpoint: "biblios/" + biblio_id + "/item_biblio_links",
+                    body,
+                    ...params,
+                }),
+            delete: (biblio_id, link_id, params = {}) => {
+                // force removes the link even if it strands biblio level holds
+                const { force, ...options } = params;
+                return this.httpClient.delete({
+                    endpoint:
+                        "biblios/" +
+                        biblio_id +
+                        "/item_biblio_links/" +
+                        link_id +
+                        (force ? "?force=1" : ""),
+                    ...options,
+                });
+            },
+        };
+    }
 }
 
 export default BiblioAPIClient;

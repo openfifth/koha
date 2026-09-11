@@ -260,6 +260,8 @@ export default {
     },
     setup(props) {
         const biblioClient = APIClient.biblio.biblios;
+        const itemClient = APIClient.item.items;
+        const linkClient = APIClient.biblio.item_biblio_links;
 
         const manageAllowed = computed(() => props.canManage == "1");
 
@@ -343,20 +345,22 @@ export default {
         };
 
         const postLink = (biblioId, itemId) =>
-            fetch(`/api/v1/biblios/${biblioId}/item_biblio_links`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ item_id: itemId, link_type: "binding" }),
-            });
+            linkClient.create(
+                biblioId,
+                { item_id: itemId, link_type: "binding" },
+                // The modal shows the error itself, so it needs the response
+                { return_response: true }
+            );
 
         const linkByBarcode = async () => {
             if (!barcode.value.length || saving.value) return;
             saving.value = true;
             error.value = null;
-            const response = await fetch(
-                `/api/v1/items?external_id=${encodeURIComponent(barcode.value)}`
-            );
-            const found = response.ok ? await response.json() : [];
+            const found = await itemClient
+                // A q filter is an exact match. An external_id query
+                // parameter defaults to a LIKE search.
+                .getAll({ external_id: barcode.value }, { _per_page: 1 })
+                .catch(() => []);
             if (!found.length) {
                 error.value = $__("No item found with this barcode");
                 saving.value = false;
@@ -417,10 +421,11 @@ export default {
             if (saving.value) return;
             saving.value = true;
             error.value = null;
-            const url =
-                `/api/v1/biblios/${unlinking.value.biblio_id}/item_biblio_links/${unlinking.value.item_biblio_link_id}` +
-                (force ? "?force=1" : "");
-            const result = await fetch(url, { method: "DELETE" });
+            const result = await linkClient.delete(
+                unlinking.value.biblio_id,
+                unlinking.value.item_biblio_link_id,
+                { force }
+            );
             if (result.status == 204) {
                 window.location.reload();
             } else {
