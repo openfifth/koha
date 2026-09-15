@@ -240,7 +240,15 @@
 <!-- / .main -->
 
 [% INCLUDE 'opac-bottom.inc' %]
+
+[% IF Koha.Preference('OpacCatalogConcerns') %]
+    [% INCLUDE 'modals/catalog_concern.inc' %]
+[% END %]
+
 [% BLOCK jsinclude %]
+    [% IF Koha.Preference('OpacCatalogConcerns') %]
+        [% Asset.js("js/modals/catalog_concern.js") | $raw %]
+    [% END %]
     [% INCLUDE 'datatables.inc' %]
     <script>
         const loggedinusername = [% ( loggedinusername ) ? 1 : 0 | html %];
