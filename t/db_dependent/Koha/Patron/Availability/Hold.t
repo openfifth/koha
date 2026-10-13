@@ -18,7 +18,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 14;
+use Test::More tests => 15;
 
 use t::lib::Mocks;
 use t::lib::TestBuilder;
@@ -371,6 +371,88 @@ subtest 'reservesallowed filters by itemtype when rule is itemtype-specific' => 
     );
     ok( !$result->available,                    'Third BK hold blocked: 2 of 2 used' );
     ok( $result->blockers->{too_many_reserves}, 'Blocker is too_many_reserves' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'reservesallowed itemtype matching prefers item itype over record itemtype' => sub {
+
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries', value => { pickup_location => 1 } } );
+    my $patron  = $builder->build_object( { class => 'Koha::Patrons',   value => { branchcode => $library->id } } );
+
+    my $itemtype_bk = $builder->build_object( { class => 'Koha::ItemTypes' } );
+    my $itemtype_mu = $builder->build_object( { class => 'Koha::ItemTypes' } );
+
+    t::lib::Mocks::mock_preference( 'maxreserves',           0 );
+    t::lib::Mocks::mock_preference( 'ReservesControlBranch', 'ItemHomeLibrary' );
+    t::lib::Mocks::mock_preference( 'item-level_itypes',     1 );
+
+    Koha::CirculationRules->delete;
+    Koha::CirculationRules->set_rules(
+        {
+            branchcode   => $library->id,
+            categorycode => $patron->categorycode,
+            itemtype     => $itemtype_bk->itemtype,
+            rules        => { reservesallowed => 1, holds_per_record => 99, holds_per_day => 99 },
+        }
+    );
+
+    # Record is BK, but the item is overridden to MU
+    my $biblio = $builder->build_sample_biblio( { itemtype => $itemtype_bk->itemtype } );
+    my $item   = $builder->build_sample_item(
+        {
+            biblionumber => $biblio->id,
+            library      => $library->id,
+            itype        => $itemtype_mu->itemtype,
+        }
+    );
+    C4::Reserves::AddReserve(
+        {
+            branchcode     => $library->id,
+            borrowernumber => $patron->id,
+            biblionumber   => $biblio->id,
+            itemnumber     => $item->id,
+        }
+    );
+
+    my $params = {
+        patron        => $patron,
+        item_type_id  => $itemtype_bk->itemtype,
+        rule_itemtype => $itemtype_bk->itemtype,
+        library_id    => $library->id,
+        biblio_id     => $builder->build_sample_biblio->id,
+    };
+
+    my $result = Koha::Patron::Availability::Hold->check($params);
+    ok( $result->available, 'Hold on item overridden to MU does not count against the BK rule' );
+
+    # A hold on an item that really is BK does count
+    my $biblio_bk = $builder->build_sample_biblio( { itemtype => $itemtype_bk->itemtype } );
+    my $item_bk   = $builder->build_sample_item(
+        {
+            biblionumber => $biblio_bk->id,
+            library      => $library->id,
+            itype        => $itemtype_bk->itemtype,
+        }
+    );
+    C4::Reserves::AddReserve(
+        {
+            branchcode     => $library->id,
+            borrowernumber => $patron->id,
+            biblionumber   => $biblio_bk->id,
+            itemnumber     => $item_bk->id,
+        }
+    );
+    $result = Koha::Patron::Availability::Hold->check($params);
+    ok( !$result->available, 'Hold on a BK item counts against the BK rule' );
+
+    t::lib::Mocks::mock_preference( 'item-level_itypes', 0 );
+    $result = Koha::Patron::Availability::Hold->check($params);
+    ok( !$result->available, 'Record-level itemtype used when item-level_itypes is off' );
 
     $schema->storage->txn_rollback;
 };

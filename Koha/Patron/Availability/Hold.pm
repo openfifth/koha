@@ -263,21 +263,20 @@ sub check {
 
         # Filter by itemtype when the matching rule is itemtype-specific.
         # Join biblioitems via biblio (not via item) so biblio-level holds
-        # without an item still match on the biblio's itemtype.
+        # without an item still match on the biblio's itemtype. With
+        # item-level itypes the item's own itype takes priority over the
+        # record-level itemtype, so a hold on an item overridden to another
+        # itemtype is not counted against the record's itemtype.
         if ( defined $rule_itemtype ) {
             $search_attrs->{join} //= [ 'item', { biblio => 'biblioitem' } ];
-            if ( C4::Context->preference('item-level_itypes') ) {
-                $search_params->{'-or'} = [
-                    { 'item.itype'          => $rule_itemtype },
-                    { 'biblioitem.itemtype' => $rule_itemtype },
-                    { 'me.itemtype'         => $rule_itemtype },
-                ];
-            } else {
-                $search_params->{'-or'} = [
-                    { 'biblioitem.itemtype' => $rule_itemtype },
-                    { 'me.itemtype'         => $rule_itemtype },
-                ];
-            }
+            my $effective_itype =
+                C4::Context->preference('item-level_itypes')
+                ? 'COALESCE(item.itype, biblioitem.itemtype)'
+                : 'biblioitem.itemtype';
+            $search_params->{'-or'} = [
+                \[ "$effective_itype = ?", $rule_itemtype ],
+                { 'me.itemtype' => $rule_itemtype },
+            ];
         }
 
         my $total;

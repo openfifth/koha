@@ -40,7 +40,8 @@ Koha::Biblio::Availability::Hold - Biblio-level hold availability
 
 Checks whether a patron can place a biblio-level hold. Runs patron
 eligibility once, then iterates items looking for at least one that
-is holdable. Returns L<Koha::Result::Availability>.
+is holdable, applying each item's own circulation rule scope (including
+hold count limits) the same way an item-level hold would. Returns L<Koha::Result::Availability>.
 
 =head1 API
 
@@ -78,16 +79,16 @@ sub check {
     my $overrides        = $params->{overrides}        // {};
     my $no_short_circuit = $params->{no_short_circuit} // 0;
 
-    # Patron eligibility + count checks
-    my $patron_check_params = {
-        patron           => $patron,
-        overrides        => $overrides,
-        no_short_circuit => $no_short_circuit,
-        biblio_id        => $biblio->biblionumber,
-        library_id       => $pickup_library ? $pickup_library->branchcode : $patron->branchcode,
-    };
-    $patron_check_params->{item_type_id} = $item_type_id if $item_type_id;
-    my $patron_result = Koha::Patron::Availability::Hold->check($patron_check_params);
+    # Patron eligibility, run once. Count checks (reservesallowed, holds_per_record,
+    # holds_per_day, max_holds) depend on the rule scope of each item (itemtype and
+    # control branch), so they are evaluated per item below.
+    my $patron_result = Koha::Patron::Availability::Hold->check(
+        {
+            patron           => $patron,
+            overrides        => $overrides,
+            no_short_circuit => $no_short_circuit,
+        }
+    );
 
     my $result = Koha::Result::Availability->new();
 
@@ -117,11 +118,11 @@ sub check {
     for my $item (@items) {
         my $item_result = Koha::Item::Availability::Hold->check(
             {
-                item                     => $item,
-                patron                   => $patron,
-                pickup_library           => $pickup_library,
-                overrides                => $overrides,
-                skip_patron_count_checks => 1,
+                item                    => $item,
+                patron                  => $patron,
+                pickup_library          => $pickup_library,
+                overrides               => $overrides,
+                skip_eligibility_checks => 1,
             }
         );
         if ( $item_result->available ) {

@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 use Modern::Perl;
-use Test::More tests => 6;
+use Test::More tests => 7;
 use Test::NoWarnings;
 
 use t::lib::TestBuilder;
@@ -9,6 +9,7 @@ use t::lib::Mocks;
 
 use MARC::Field;
 use Koha::Database;
+use C4::Reserves qw( AddReserve );
 use Koha::Biblio::Availability::Hold;
 
 my $schema  = Koha::Database->new->schema;
@@ -96,6 +97,63 @@ subtest 'no_item_available when all items blocked' => sub {
 
     ok( !$result->available,                    'Not available when all items are damaged' );
     ok( $result->blockers->{no_item_available}, 'no_item_available blocker set' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Itemtype-specific hold limits apply to title-level holds' => sub {
+    plan tests => 4;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'maxreserves',           0 );
+    t::lib::Mocks::mock_preference( 'ReservesControlBranch', 'ItemHomeLibrary' );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries', value => { pickup_location => 1 } } );
+    my $patron =
+        $builder->build_object( { class => 'Koha::Patrons', value => { branchcode => $library->branchcode } } );
+    my $itemtype = $builder->build_object( { class => 'Koha::ItemTypes' } );
+
+    Koha::CirculationRules->delete;
+    Koha::CirculationRules->set_rules(
+        {
+            categorycode => $patron->categorycode,
+            branchcode   => $library->branchcode,
+            itemtype     => $itemtype->itemtype,
+            rules        => { reservesallowed => 1, holds_per_record => 99, holds_per_day => 99 },
+        }
+    );
+
+    my @biblios = map {
+        my $biblio = $builder->build_sample_biblio( { itemtype => $itemtype->itemtype } );
+        $builder->build_sample_item(
+            {
+                biblionumber => $biblio->biblionumber,
+                library      => $library->branchcode,
+                itype        => $itemtype->itemtype,
+            }
+        );
+        $biblio
+    } 1 .. 2;
+
+    my $result = Koha::Biblio::Availability::Hold->check( { biblio => $biblios[0], patron => $patron } );
+    ok( $result->available, 'First title-level hold allowed' );
+
+    C4::Reserves::AddReserve(
+        {
+            branchcode     => $library->branchcode,
+            borrowernumber => $patron->borrowernumber,
+            biblionumber   => $biblios[0]->biblionumber,
+        }
+    );
+
+    $result = Koha::Biblio::Availability::Hold->check( { biblio => $biblios[1], patron => $patron } );
+    ok( !$result->available,                    'Second title-level hold blocked by itemtype-specific limit' );
+    ok( $result->blockers->{no_item_available}, 'no_item_available blocker set' );
+    is(
+        $result->context->{item_failures}->[0]->{blockers}->{too_many_reserves}, 1,
+        'Item failure carries the too_many_reserves reason'
+    );
 
     $schema->storage->txn_rollback;
 };
