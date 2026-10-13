@@ -5,7 +5,7 @@
 [% END %]
 [% IF (ask_for_irregularities) %]
     [% IF (show_irregularity_options) %]
-        <script>
+        <script nonce="[% Koha.CSPNonce | $raw %]">
             //<![CDATA[
             $(document).ready(function () {
                 Check_permanent_irregularities();
