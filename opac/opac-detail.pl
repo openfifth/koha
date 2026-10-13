@@ -515,7 +515,6 @@ if ( C4::Context->preference('EnableBoundWithItems') ) {
     %bound_with_itemnumbers =
         map { $_->itemnumber => 1 } $biblio->item_biblio_links->search( { link_type => 'binding' } )->as_list;
 }
-$template->param( bound_with_peers => $biblio->bound_with_peers );
 
 my $dat      = &GetBiblioData($biblionumber);
 my $HideMARC = $record_processor->filters->[0]->should_hide_marc(
@@ -767,15 +766,13 @@ if ( not $viewallitems and $items->count > $max_items_to_display ) {
         }
 
         if ( C4::Context->preference('EnableBoundWithItems') ) {
-            my @binding_biblios = $item->linked_biblios( { link_type => 'binding' } )->as_list;
+            my @binding_biblios = map { $_->biblio }
+                $item->biblio_links->search( { link_type => 'binding' }, { order_by => 'display_order' } )->as_list;
             if ( @binding_biblios or $bound_with_itemnumbers{ $item->itemnumber } ) {
                 my @peer_biblios = grep { $_->biblionumber != $biblionumber } @binding_biblios;
                 unshift @peer_biblios, $item->biblio if $item->biblionumber != $biblionumber;
-                $item_info->{bound_with}         = 1;
                 $item_info->{bound_with_biblios} = \@peer_biblios;
-
-                # The bound-with note renders in the call number column, make sure it shows
-                $itemfields{itemcallnumber} = 1;
+                $itemfields{bound_with} = 1 if @peer_biblios;
             }
         }
 
@@ -856,6 +853,7 @@ $template->param(
     itemdata_location       => $itemfields{location_description},
     itemdata_barcode        => $itemfields{barcode},
     itemdata_itemcallnumber => $itemfields{itemcallnumber},
+    itemdata_bound_with     => $itemfields{bound_with},
     OpacStarRatings         => C4::Context->preference("OpacStarRatings"),
 );
 
