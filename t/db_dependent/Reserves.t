@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 73;
+use Test::More tests => 74;
 use Test::NoWarnings;
 use Test::MockModule;
 use Test::Warn;
@@ -629,8 +629,8 @@ $borrower->{dateofbirth} = DateTime->now->add( years => -15 );
 Koha::Patrons->find($borrowernumber)->set( { dateofbirth => $borrower->{dateofbirth} } )->store;
 
 is(
-    C4::Reserves::CanBookBeReserved( $borrowernumber, $biblionumber )->{status}, 'no_item_available',
-    "Reserving a 'PEGI 16' Biblio by a 15 year old borrower fails"
+    C4::Reserves::CanBookBeReserved( $borrowernumber, $biblionumber )->{status}, 'age_restricted',
+    "Reserving a 'PEGI 16' Biblio by a 15 year old borrower fails with the specific reason"
 );
 
 #Set the dateofbirth for the Borrower making them "too old".
@@ -1865,6 +1865,91 @@ subtest 'AlterPriorty() tests' => sub {
     $schema->storage->txn_rollback;
 };
 
+subtest 'CanBookBeReserved() reports why no item is available' => sub {
+
+    plan tests => 7;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AllowHoldsOnDamagedItems', 0 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries', value => { pickup_location => 1 } } );
+    my $patron =
+        $builder->build_object( { class => 'Koha::Patrons', value => { branchcode => $library->branchcode } } );
+    my $itemtype = $builder->build_object( { class => 'Koha::ItemTypes' } );
+
+    Koha::CirculationRules->set_rules(
+        {
+            categorycode => undef,
+            branchcode   => undef,
+            itemtype     => undef,
+            rules        => { reservesallowed => 10, holds_per_record => 10 }
+        }
+    );
+
+    my $biblio = $builder->build_sample_biblio;
+    my $item_1 =
+        $builder->build_sample_item(
+        { biblionumber => $biblio->biblionumber, library => $library->branchcode, damaged => 1 } );
+    my $item_2 =
+        $builder->build_sample_item(
+        { biblionumber => $biblio->biblionumber, library => $library->branchcode, damaged => 1 } );
+
+    my $res = C4::Reserves::CanBookBeReserved( $patron->borrowernumber, $biblio->biblionumber );
+    is( $res->{status}, 'damaged', 'Shared failure reason is reported as the status' );
+    is_deeply(
+        [ sort map { $_->{itemnumber} } @{ $res->{reasons} } ],
+        [ sort ( $item_1->itemnumber, $item_2->itemnumber ) ], 'Every failing item is listed in reasons'
+    );
+    is( $res->{reasons}->[0]->{status}, 'damaged', 'Each reason carries its failure code' );
+
+    # Make the second item fail for a different reason
+    $item_2->damaged(0)->store;
+    $item_2->itype( $itemtype->itemtype )->store;
+    Koha::CirculationRules->set_rules(
+        {
+            branchcode => undef,
+            itemtype   => $itemtype->itemtype,
+            rules      => { holdallowed => 'not_allowed' }
+        }
+    );
+    t::lib::Mocks::mock_preference( 'item-level_itypes', 1 );
+
+    $res = C4::Reserves::CanBookBeReserved( $patron->borrowernumber, $biblio->biblionumber );
+    is( $res->{status}, 'no_item_available', 'Generic status when items fail for different reasons' );
+    is_deeply(
+        { map { $_->{itemnumber} => $_->{status} } @{ $res->{reasons} } },
+        { $item_1->itemnumber => 'damaged', $item_2->itemnumber => 'not_reservable' },
+        'Per-item reasons are exposed'
+    );
+
+    # Count-based reasons keep their limit
+    $item_1->damaged(0)->store;
+    $item_2->itype( $item_1->itype )->store;
+    Koha::CirculationRules->set_rules(
+        {
+            categorycode => $patron->categorycode,
+            branchcode   => $library->branchcode,
+            itemtype     => undef,
+            rules        => { reservesallowed => 1 }
+        }
+    );
+    my $other = $builder->build_sample_biblio;
+    $builder->build_sample_item( { biblionumber => $other->biblionumber, library => $library->branchcode } );
+    C4::Reserves::AddReserve(
+        {
+            branchcode     => $library->branchcode,
+            borrowernumber => $patron->borrowernumber,
+            biblionumber   => $other->biblionumber,
+        }
+    );
+    $res = C4::Reserves::CanBookBeReserved( $patron->borrowernumber, $biblio->biblionumber );
+    is( $res->{status}, 'too_many_reserves', 'too_many_reserves reported when shared by all items' );
+    is( $res->{limit},  1,                   'Limit included' );
+
+    $schema->storage->txn_rollback;
+};
+
 subtest 'CanBookBeReserved() tests' => sub {
 
     plan tests => 2;
@@ -1939,7 +2024,7 @@ subtest 'CanBookBeReserved() tests' => sub {
         $patron->id, $biblio->id, $library->id,
         { itemtype => $itype->id }
     );
-    is_deeply( $res, { status => 'too_many_reserves' }, 'Holds on itemtype limit reached' );
+    is( $res->{status}, 'too_many_reserves', 'Holds on itemtype limit reached' );
 
     $schema->storage->txn_rollback;
 };

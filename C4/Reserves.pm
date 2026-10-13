@@ -398,6 +398,12 @@ sub AddReserve {
 
 See CanItemBeReserved() for possible return values.
 
+When no item on the biblio can be reserved, the C<status> is the reason shared
+by every item if they all fail for the same reason (with C<limit> for count
+based reasons, ignoring C<item_already_on_hold> unless it is the only reason),
+otherwise C<no_item_available>. In both cases C<reasons> holds
+an arrayref of C<{ itemnumber, status }> for each failing item.
+
 =cut
 
 sub CanBookBeReserved {
@@ -431,7 +437,30 @@ sub CanBookBeReserved {
     return { status => 'OK' } if $result->available;
 
     my ($blocker_key) = keys %{ $result->blockers };
-    return { status => $blocker_key };
+    my $response = { status => $blocker_key };
+
+    if ( $blocker_key eq 'no_item_available' ) {
+        my @reasons =
+            map { { itemnumber => $_->{itemnumber}, status => ( sort keys %{ $_->{blockers} } )[0] } }
+            @{ $result->context->{item_failures} // [] };
+        $response->{reasons} = \@reasons;
+
+        # When every item fails for the same reason, report that reason
+        # directly instead of the generic status. An existing hold on one
+        # item says nothing about why the other items fail, so it is only
+        # reported when it is the sole reason.
+        my %distinct = map { $_->{status} => 1 } grep { $_->{status} ne 'item_already_on_hold' } @reasons;
+        %distinct = map { $_->{status} => 1 } @reasons unless %distinct;
+        if ( keys %distinct == 1 ) {
+            ( $response->{status} ) = keys %distinct;
+            my ($failure) = grep { $_->{blockers}->{ $response->{status} } } @{ $result->context->{item_failures} };
+            my $limit = $failure->{blockers}->{ $response->{status} };
+            $response->{limit} = $limit
+                if defined $limit && $limit =~ /^\d+$/ && $response->{status} =~ /^too_many_/;
+        }
+    }
+
+    return $response;
 }
 
 =head2 CanItemBeReserved

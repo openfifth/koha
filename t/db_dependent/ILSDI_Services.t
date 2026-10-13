@@ -481,7 +481,7 @@ subtest 'Holds test' => sub {
     $query->param( 'bib_id',    $item->biblionumber );
 
     my $reply = C4::ILSDI::Services::HoldTitle($query);
-    is( $reply->{code}, 'no_item_available', "Item damaged" );
+    is( $reply->{code}, 'damaged', "Item damaged" );
 
     $item->damaged(0)->store;
 
@@ -497,7 +497,7 @@ subtest 'Holds test' => sub {
     );
 
     $reply = C4::ILSDI::Services::HoldTitle($query);
-    is( $reply->{code}, 'no_item_available', "Item already on hold" );
+    is( $reply->{code}, 'item_already_on_hold', "Item already on hold" );
 
     my $biblio_with_no_item = $builder->build_sample_biblio;
 
