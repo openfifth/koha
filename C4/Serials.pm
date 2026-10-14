@@ -1202,6 +1202,17 @@ sub ModSerialStatus {
     return;
 }
 
+=head2 _handle_seqno
+
+    $list = _handle_seqno( $seq, $list[, $op] );
+
+Adds or removes $seq from the semicolon-separated list $list, or checks
+whether $seq is present in it. $op is ADD (default), REMOVE or CHECK.
+
+Returns the updated list, or a true value if $op is CHECK and $seq is present.
+
+=cut
+
 sub _handle_seqno {
 
     # Adds or removes seqno from list when needed; returns list
@@ -2306,6 +2317,15 @@ sub GetFictiveIssueNumber {
     return $issueno;
 }
 
+=head2 _delta_units
+
+    my $delta = _delta_units( [$year1, $month1, $day1], [$year2, $month2, $day2], $unit );
+
+Returns the number of $unit ('day', 'week', 'month' or 'year') between two
+dates, given as array refs in the form [ year, month, day ].
+
+=cut
+
 sub _delta_units {
     my ( $date1, $date2, $unit ) = @_;
 
@@ -2338,6 +2358,15 @@ sub _delta_units {
     return $unit eq 'month' ? $delta[0] * 12 + $delta[1] : $delta[0];
 }
 
+=head2 _get_next_date_day
+
+    my ( $year, $month, $day ) = _get_next_date_day( $subscription, $freqdata, $year, $month, $day );
+
+Returns the date of the next daily issue, based on the frequency data in
+$freqdata.
+
+=cut
+
 sub _get_next_date_day {
     my ( $subscription, $freqdata, $year, $month, $day ) = @_;
 
@@ -2362,6 +2391,15 @@ sub _get_next_date_day {
     }
     return @newissue;
 }
+
+=head2 _get_next_date_week
+
+    my ( $year, $month, $day ) = _get_next_date_week( $subscription, $freqdata, $year, $month, $day );
+
+Returns the date of the next weekly issue, based on the frequency data in
+$freqdata.
+
+=cut
 
 sub _get_next_date_week {
     my ( $subscription, $freqdata, $year, $month, $day ) = @_;
@@ -2392,6 +2430,15 @@ sub _get_next_date_week {
     return @newissue;
 }
 
+=head2 _get_next_date_month
+
+    my ( $year, $month, $day ) = _get_next_date_month( $subscription, $freqdata, $year, $month, $day );
+
+Returns the date of the next monthly issue, based on the frequency data in
+$freqdata.
+
+=cut
+
 sub _get_next_date_month {
     my ( $subscription, $freqdata, $year, $month, $day ) = @_;
 
@@ -2420,6 +2467,15 @@ sub _get_next_date_month {
     }
     return @newissue;
 }
+
+=head2 _get_next_date_year
+
+    my ( $year, $month, $day ) = _get_next_date_year( $subscription, $freqdata, $year, $month, $day );
+
+Returns the date of the next yearly issue, based on the frequency data in
+$freqdata.
+
+=cut
 
 sub _get_next_date_year {
     my ( $subscription, $freqdata, $year, $month, $day ) = @_;
@@ -2742,6 +2798,15 @@ sub can_show_subscription {
     my ( $subscription, $userid ) = @_;
     return _can_do_on_subscription( $subscription, $userid, '*' );
 }
+
+=head2 _can_do_on_subscription
+
+    $can = _can_do_on_subscription( $subscription, $userid, $permission );
+
+Returns 1 if $userid (or the current logged user when $userid is not given)
+has the given serials $permission on $subscription, else 0.
+
+=cut
 
 sub _can_do_on_subscription {
     my ( $subscription, $userid, $permission ) = @_;

@@ -336,7 +336,7 @@ sub guess_enddate {
     return $enddate;
 }
 
-=head3 type
+=head3 _type
 
 =cut
 
