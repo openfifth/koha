@@ -214,7 +214,7 @@
             let refresh_max_date = 0;
             let disable_buttons = [];
 
-            options['defaultDate'] = $(input).val();
+            options["defaultDate"] = $(input).val();
             if( $(input).data("flatpickr-futureinclusive") === true
              || $(input).data("flatpickr-futuredate") === true ) {
                 let original_date = $(input).val();
