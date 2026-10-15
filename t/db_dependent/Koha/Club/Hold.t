@@ -20,17 +20,19 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 2;
+use Test::More tests => 3;
 use Test::Exception;
 use Try::Tiny;
 
 use Koha::Club::Hold;
 use Koha::Club::Hold::PatronHolds;
 use Koha::Holds;
+use Koha::Patron::Debarments;
 use Koha::Database;
 use Koha::DateUtils qw(dt_from_string);
 use Scalar::Util    qw(blessed);
 
+use t::lib::Mocks;
 use t::lib::TestBuilder;
 
 my $builder = t::lib::TestBuilder->new;
@@ -127,4 +129,70 @@ subtest 'add' => sub {
     is( $patron_hold->patron_id, $hold->borrowernumber, 'Patron must be the same' );
 
     $schema->storage->txn_rollback;
+};
+
+subtest 'add records patron eligibility failures' => sub {
+
+    plan tests => 6;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'BlockExpiredPatronOpacActions', 'hold' );
+
+    my $club    = $builder->build_object( { class => 'Koha::Clubs' } );
+    my $library = $builder->build_object( { class => 'Koha::Libraries', value => { pickup_location => 1 } } );
+    my $item    = $builder->build_sample_item( { library => $library->branchcode } );
+
+    my %patrons = (
+        expired => $builder->build_object(
+            {
+                class => 'Koha::Patrons',
+                value => { branchcode => $library->branchcode, dateexpiry => '2000-01-01' }
+            }
+        ),
+        restricted => $builder->build_object(
+            {
+                class => 'Koha::Patrons',
+                value => { branchcode => $library->branchcode, dateexpiry => '2999-01-01' }
+            }
+        ),
+    );
+    Koha::Patron::Debarments::AddDebarment(
+        { borrowernumber => $patrons{restricted}->borrowernumber, comment => 'Test restriction' } );
+
+    for my $patron ( values %patrons ) {
+        $builder->build_object(
+            {
+                class => 'Koha::Club::Enrollments',
+                value => {
+                    club_id        => $club->id,
+                    borrowernumber => $patron->borrowernumber,
+                    date_canceled  => undef
+                }
+            }
+        );
     }
+
+    my $club_hold;
+    lives_ok {
+        local $SIG{__WARN__} = sub { };
+        $club_hold = Koha::Club::Hold::add(
+            {
+                club_id           => $club->id,
+                biblio_id         => $item->biblionumber,
+                pickup_library_id => $library->branchcode
+            }
+        );
+    }
+    'Club hold is created when members are not eligible';
+
+    my $patron_holds = Koha::Club::Hold::PatronHolds->search( { club_hold_id => $club_hold->id } );
+    is( $patron_holds->count, 2, 'One patron hold row per member' );
+    for my $reason ( sort keys %patrons ) {
+        my $row = $patron_holds->search( { patron_id => $patrons{$reason}->borrowernumber } )->next;
+        is( $row->error_code, $reason, "error_code is '$reason'" );
+        is( $row->hold_id,    undef,   "No hold placed for the $reason patron" );
+    }
+
+    $schema->storage->txn_rollback;
+};

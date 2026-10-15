@@ -25,7 +25,19 @@ return {
                 'libraryNotFound','library_not_found',
                 'libraryNotPickupLocation','library_not_pickup_location',
                 'cannotBeTransferred','cannot_be_transferred',
-                'noReservesAllowed','no_reserves_allowed'
+                'noReservesAllowed','no_reserves_allowed',
+                'expired',
+                'debt_limit',
+                'bad_address',
+                'card_lost',
+                'restricted',
+                'hold_limit',
+                'already_possession',
+                'recall',
+                'branch_not_in_hold_group',
+                'pickup_not_in_hold_group',
+                'no_item_available',
+                'no_items'
             ) DEFAULT NULL
         }
         );
@@ -71,7 +83,19 @@ return {
                 'library_not_found',
                 'library_not_pickup_location',
                 'cannot_be_transferred',
-                'no_reserves_allowed'
+                'no_reserves_allowed',
+                'expired',
+                'debt_limit',
+                'bad_address',
+                'card_lost',
+                'restricted',
+                'hold_limit',
+                'already_possession',
+                'recall',
+                'branch_not_in_hold_group',
+                'pickup_not_in_hold_group',
+                'no_item_available',
+                'no_items'
             ) DEFAULT NULL
         }
         );
