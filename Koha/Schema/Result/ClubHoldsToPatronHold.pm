@@ -50,7 +50,7 @@ __PACKAGE__->table("club_holds_to_patron_holds");
 =head2 error_code
 
   data_type: 'enum'
-  extra: {list => ["damaged","age_restricted","item_already_on_hold","too_many_holds_for_this_record","too_many_reserves_today","too_many_reserves","not_reservable","cannot_reserve_from_other_branches","library_not_found","library_not_pickup_location","cannot_be_transferred","no_reserves_allowed"]}
+  extra: {list => ["damaged","age_restricted","item_already_on_hold","too_many_holds_for_this_record","too_many_reserves_today","too_many_reserves","not_reservable","cannot_reserve_from_other_branches","library_not_found","library_not_pickup_location","cannot_be_transferred","no_reserves_allowed","expired","debt_limit","bad_address","card_lost","restricted","hold_limit","already_possession","recall","branch_not_in_hold_group","pickup_not_in_hold_group","no_item_available","no_items"]}
   is_nullable: 1
 
 =head2 error_message
@@ -87,6 +87,18 @@ __PACKAGE__->add_columns(
         "library_not_pickup_location",
         "cannot_be_transferred",
         "no_reserves_allowed",
+        "expired",
+        "debt_limit",
+        "bad_address",
+        "card_lost",
+        "restricted",
+        "hold_limit",
+        "already_possession",
+        "recall",
+        "branch_not_in_hold_group",
+        "pickup_not_in_hold_group",
+        "no_item_available",
+        "no_items",
       ],
     },
     is_nullable => 1,
@@ -160,8 +172,8 @@ __PACKAGE__->belongs_to(
 );
 
 
-# Created by DBIx::Class::Schema::Loader v0.07046 @ 2020-08-04 18:43:05
-# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:KjJWzFhPwQk0SZqrHQ4Alw
+# Created by DBIx::Class::Schema::Loader v0.07053 @ 2026-10-15 12:23:20
+# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:2z2E7QuVmGaG7bFCEt0/KA
 
 =head2 koha_objects_class
 
