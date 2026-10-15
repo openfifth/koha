@@ -167,7 +167,7 @@ sub check {
     # Patron already has this biblio checked out
     unless ( $overrides->{already_possession} ) {
         if ( !C4::Context->preference('AllowHoldsOnPatronsPossessions')
-            && $patron->checkouts->search( { itemnumber => $item->itemnumber } )->count )
+            && $patron->checkouts->search( { 'item.biblionumber' => $item->biblionumber }, { join => 'item' } )->count )
         {
             $result->add_blocker( already_possession => 1 );
             return $result unless $no_short_circuit;

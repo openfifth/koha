@@ -138,7 +138,7 @@ subtest 'Item already on hold by patron' => sub {
 
 subtest 'Patron has item checked out' => sub {
 
-    plan tests => 2;
+    plan tests => 5;
 
     $schema->storage->txn_begin;
 
@@ -146,6 +146,8 @@ subtest 'Patron has item checked out' => sub {
     my $patron =
         $builder->build_object( { class => 'Koha::Patrons', value => { branchcode => $library->branchcode } } );
     my $item = $builder->build_sample_item( { library => $library->branchcode } );
+    my $other_item =
+        $builder->build_sample_item( { library => $library->branchcode, biblionumber => $item->biblionumber } );
 
     t::lib::Mocks::mock_preference( 'IndependentBranches',            0 );
     t::lib::Mocks::mock_preference( 'AllowHoldsOnDamagedItems',       1 );
@@ -157,6 +159,16 @@ subtest 'Patron has item checked out' => sub {
     my $result = Koha::Item::Availability::Hold->check( { item => $item, patron => $patron, skip_patron_checks => 1 } );
     ok( !$result->available,                     'Not available when patron has item checked out' );
     ok( $result->blockers->{already_possession}, 'Blocker is already_possession' );
+
+    $result =
+        Koha::Item::Availability::Hold->check( { item => $other_item, patron => $patron, skip_patron_checks => 1 } );
+    ok( !$result->available, 'Not available when patron has another item of the same biblio checked out' );
+    ok( $result->blockers->{already_possession}, 'Blocker is already_possession for the other item' );
+
+    t::lib::Mocks::mock_preference( 'AllowHoldsOnPatronsPossessions', 1 );
+    $result =
+        Koha::Item::Availability::Hold->check( { item => $other_item, patron => $patron, skip_patron_checks => 1 } );
+    ok( $result->available, 'Available when AllowHoldsOnPatronsPossessions is enabled' );
 
     $schema->storage->txn_rollback;
 };
