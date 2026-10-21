@@ -834,6 +834,7 @@
         const loggedinusername = [% ( loggedinusername ) ? 1 : 0 | html %];
         const opacbookbag = [% ( opacbookbag ) ? 1 : 0 | html %];
         const virtualshelves = [% ( virtualshelves ) ? 1 : 0 | html %];
+        const OpacAnonCatalogConcerns = [% Koha.Preference("OpacAnonCatalogConcerns") ? 1 : 0 | html %];
     </script>
     [% Asset.js("js/results-list.js") | $raw %]
     [% Asset.js("js/cover_images.js") | $raw %]

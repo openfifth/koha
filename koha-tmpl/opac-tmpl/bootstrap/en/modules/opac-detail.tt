@@ -1654,6 +1654,8 @@
         [% Asset.js("js/openlibrary.js") | $raw %]
     [% END %]
     <script>
+        const OpacAnonCatalogConcerns = [% Koha.Preference("OpacAnonCatalogConcerns") ? 1 : 0 | html %];
+
         window.emojiPicker = new EmojiPicker({
         emojiable_selector: '[data-emojiable=true]',
         assetsPath: '[% interface | html %]/lib/emoji-picker/img/',
