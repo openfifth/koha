@@ -17,10 +17,11 @@
 
 use Modern::Perl;
 
-use Test::More tests => 13;
+use Test::More tests => 14;
 use Test::MockModule;
 use Test::NoWarnings;
 
+use C4::Acquisition qw( CloseInvoice );
 use C4::Circulation qw( AddIssue AddReturn );
 use Koha::Acquisition::Invoices;
 use Koha::Acquisition::Order::Items;
@@ -603,6 +604,88 @@ subtest 'check_and_close: aggregates across multiple active orders' => sub {
 
     Koha::Acquisition::Order::Items->find( { itemnumber => $item_b1->itemnumber } )->update( { received => \'NOW()' } );
     is( $invoice->check_and_close, 1, 'Invoice closes once every item across both active orders is received' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'check_and_close: EDIFACT processing errors keep invoice open' => sub {
+    plan tests => 10;
+
+    $schema->storage->txn_begin;
+
+    # An invoice, from the EDIFACT message $message_id if given, with its one order
+    # fully received, so that nothing but a processing error stands in the way of closing it
+    my $received_invoice = sub {
+        my ( $invoicenumber, $message_id ) = @_;
+        my $invoice = $builder->build_object(
+            {
+                class => 'Koha::Acquisition::Invoices',
+                value => { closedate => undef, invoicenumber => $invoicenumber, message_id => $message_id },
+            }
+        );
+        my $order = $builder->build(
+            {
+                source => 'Aqorder',
+                value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete' },
+            }
+        );
+        $builder->build(
+            {
+                source => 'AqordersItem',
+                value  => {
+                    ordernumber => $order->{ordernumber},
+                    itemnumber  => $builder->build_sample_item->itemnumber,
+                    received    => '2026-01-01 10:00:00',
+                },
+            }
+        );
+        return $invoice;
+    };
+
+    # One message with an error for one of its invoices, and a message-level error
+    # (no invoice number) in another
+    my $message = $builder->build( { source => 'EdifactMessage' } );
+    $schema->resultset('EdifactMessage')->find( $message->{id} )->add_to_edifact_errors(
+        {
+            invoicenumber => 'INV-ERR',
+            section       => 'LIN+1',
+            details       => 'Skipped invoice line 1: it refers to cancelled order 1'
+        }
+    );
+    my $other_message = $builder->build( { source => 'EdifactMessage' } );
+    $schema->resultset('EdifactMessage')->find( $other_message->{id} )->add_to_edifact_errors(
+        {
+            invoicenumber => undef,
+            section       => 'UNB',
+            details       => 'A problem with the whole file'
+        }
+    );
+
+    my $with_error = $received_invoice->( 'INV-ERR', $message->{id} );
+    is( $with_error->edifact_errors->count, 1, 'The invoice has its own error' );
+    is( $with_error->check_and_close,       0, 'check_and_close returns 0 for an invoice with an EDIFACT error' );
+    $with_error->discard_changes;
+    ok( !$with_error->closedate, 'The invoice stays open' );
+
+    my $without_error = $received_invoice->( 'INV-FINE', $message->{id} );
+    is(
+        $without_error->edifact_errors->count, 0,
+        'An invoice in the same message has none of the other invoice\'s errors'
+    );
+    is( $without_error->check_and_close, 1, 'and is closed' );
+
+    my $file_error = $received_invoice->( 'INV-FILE', $other_message->{id} );
+    is( $file_error->edifact_errors->count, 1, 'An error for the whole file counts against each of its invoices' );
+    is( $file_error->check_and_close,       0, 'and keeps the invoice open' );
+
+    my $no_message = $received_invoice->( 'INV-MANUAL', undef );
+    is( $no_message->edifact_errors->count, 0, 'An invoice that did not come from a message has no errors' );
+    is( $no_message->check_and_close,       1, 'and is closed' );
+
+    # Closing it by hand is still possible
+    CloseInvoice( $with_error->invoiceid );
+    $with_error->discard_changes;
+    ok( $with_error->closedate, 'An invoice with an EDIFACT error can still be closed by hand' );
 
     $schema->storage->txn_rollback;
 };

@@ -20,6 +20,8 @@ use Modern::Perl;
 use Koha::Acquisition::Order::Items;
 use Koha::Acquisition::Orders;
 use Koha::DateUtils qw( dt_from_string );
+use Koha::Edifact::File::Errors;
+use Koha::Edifact::Files;
 
 use base qw(Koha::Object Koha::Object::Mixin::AdditionalFields);
 
@@ -90,12 +92,46 @@ sub orders {
     return Koha::Acquisition::Orders->_new_from_dbic($orders_rs);
 }
 
+=head3 edifact_errors
+
+    my $errors = $invoice->edifact_errors;
+
+Returns the I<Koha::Edifact::File::Errors> recorded when the EDIFACT message the
+invoice came from was processed: those for this invoice's number, and any
+message-level ones (with no invoice number) that affect the whole file. Errors
+for the other invoices in the same message are not included.
+
+The set is empty if the invoice did not come from an EDIFACT message.
+
+=cut
+
+sub edifact_errors {
+    my ($self) = @_;
+
+    my $file = $self->message_id ? Koha::Edifact::Files->find( $self->message_id ) : undef;
+    return Koha::Edifact::File::Errors->new->empty unless $file;
+
+    return $file->errors->search(
+        {
+            -or => [
+                { invoicenumber => $self->invoicenumber },
+                { invoicenumber => undef },
+            ]
+        }
+    );
+}
+
 =head3 check_and_close
 
     my $closed = $invoice->check_and_close;
 
 Closes the invoice if all items on non-cancelled order lines have been
 physically received (aqorders_items.received IS NOT NULL).
+
+An invoice that has EDIFACT processing errors is not closed: a line that could
+not be received, for a cancelled order for example, is not linked to the
+invoice, so it cannot be seen here, and closing the invoice can trigger payment
+of the supplier's whole invoice. It can still be closed by hand.
 
 Returns 1 if the invoice was closed, 0 otherwise.
 Does nothing if the invoice is already closed or has no linked items.
@@ -106,6 +142,7 @@ sub check_and_close {
     my ($self) = @_;
 
     return 0 if $self->closedate;
+    return 0 if $self->edifact_errors->count;
 
     my @active_order_numbers =
         $self->orders->search( { orderstatus => { '!=' => 'cancelled' } } )->get_column('ordernumber');

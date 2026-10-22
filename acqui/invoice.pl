@@ -348,18 +348,7 @@ if ( $edifact_enabled && $details->{'message_id'} ) {
     $edifact_message = Koha::Edifact::Files->find( $details->{'message_id'} );
 
     if ($edifact_message) {
-
-        # Get processing errors for this specific invoice, plus any message-level
-        # errors (invoicenumber IS NULL) that affect the whole EDI file.
-        # This avoids showing errors from other invoices in the same EDI file.
-        my $errors = $edifact_message->errors->search(
-            {
-                -or => [
-                    { invoicenumber => $details->{'invoicenumber'} },
-                    { invoicenumber => undef },
-                ]
-            }
-        );
+        my $errors = $invoice->edifact_errors;
 
         while ( my $error = $errors->next ) {
             push @$edifact_errors, {
