@@ -1,3 +1,5 @@
+[% USE raw %]
+[% USE Koha %]
 [% USE KohaDates %]
 <h2>Prediction pattern</h2>
 [% IF (not_consistent_end_date) %]

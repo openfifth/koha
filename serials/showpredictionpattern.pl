@@ -37,6 +37,7 @@ use C4::Output  qw( output_html_with_http_headers );
 use C4::Serials qw( GetSubscription GetFictiveIssueNumber GetSeq GetNextDate GetNextSeq );
 use C4::Serials::Frequency;
 use Koha::DateUtils qw( dt_from_string );
+use Koha::Subscriptions;
 
 my $input = CGI->new;
 my ( $template, $loggedinuser, $cookie, $flags ) = get_template_and_user(
