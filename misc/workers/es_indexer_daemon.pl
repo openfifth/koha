@@ -72,6 +72,10 @@ my $batch_size = 10;
 my $not_found_retries = {};
 my $max_retries       = $ENV{MAX_RETRIES} || 10;
 
+# While Elasticsearch is unreachable a batch is retried instead of being marked failed
+my $es_retry_delay    = $ENV{ES_RETRY_DELAY}    || 10;      # seconds between attempts
+my $es_retry_max_wait = $ENV{ES_RETRY_MAX_WAIT} || 3600;    # seconds before the jobs are marked failed
+
 GetOptions(
     'h|help'         => \$help,
     'b|batch_size=s' => \$batch_size
@@ -217,13 +221,63 @@ while (1) {
 }
 $conn->disconnect;
 
-# update_index() rethrows every Search::Elasticsearch error as a Koha::Exceptions::Elasticsearch::BadResponse
-# whose type is the original error class, so a plain ref() check on the caught exception never matches
-sub is_no_nodes_error {
+# True when the error means Elasticsearch could not be reached (worth retrying), false for real indexing errors.
+# update_index() rethrows every Search::Elasticsearch error as a Koha::Exceptions::Elasticsearch::BadResponse with the
+# original error class in ->type and its message in ->details. HTTP::Tiny reports every transport failure with the
+# pseudo status 599; the reset of an open connection ("SSL write error") is classified as type Request, so the status
+# in the message is checked as well (real Elasticsearch request errors have status 400).
+sub is_connection_error {
     my ($error) = @_;
     return 0 unless blessed($error);
     return 1 if ref($error) eq 'Search::Elasticsearch::Error::NoNodes';
-    return $error->isa('Koha::Exceptions::Elasticsearch::BadResponse') && ( $error->type // '' ) eq 'NoNodes' ? 1 : 0;
+    return 0 unless $error->isa('Koha::Exceptions::Elasticsearch::BadResponse');
+    return 1 if ( $error->type // '' ) =~ /^(?:NoNodes|Timeout|Cxn|Unavailable)$/;
+    return ( $error->details // '' ) =~ /\]-\[599\]/ ? 1 : 0;
+}
+
+# Index the records, returns ( $index_ok, $no_nodes ). $no_nodes is true when Elasticsearch could not be reached.
+sub index_batch {
+    my ( $auth_records, $bib_records ) = @_;
+
+    my $index_ok = 1;
+    my $no_nodes = 0;
+
+    if (@$auth_records) {
+        my $auth_chunks = natatime $at_a_time, @$auth_records;
+        while ( !$no_nodes && ( my @auth_chunk = $auth_chunks->() ) ) {
+            try {
+                $auth_indexer->update_index( \@auth_chunk );
+            } catch {
+                $logger->warn( sprintf "Update of elastic index failed with: %s", $_ );
+                if ( is_connection_error($_) ) {
+                    $no_nodes = 1;
+                    $auth_indexer =
+                        Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::AUTHORITIES_INDEX } );
+                } else {
+                    $index_ok = 0;
+                }
+            };
+        }
+    }
+    if ( !$no_nodes && @$bib_records ) {
+        my $biblio_chunks = natatime $at_a_time, @$bib_records;
+        while ( !$no_nodes && ( my @bib_chunk = $biblio_chunks->() ) ) {
+            try {
+                $biblio_indexer->update_index( \@bib_chunk );
+            } catch {
+                $logger->warn( sprintf "Update of elastic index failed with: %s", $_ );
+                if ( is_connection_error($_) ) {
+                    $no_nodes = 1;
+                    $biblio_indexer =
+                        Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::BIBLIOS_INDEX } );
+                } else {
+                    $index_ok = 0;
+                }
+            };
+        }
+    }
+
+    return ( $index_ok, $no_nodes );
 }
 
 sub commit {
@@ -261,58 +315,48 @@ sub commit {
         }
     }
 
-    my $index_ok = 1;
-    my $no_nodes = 0;
+    my ( $index_ok, $no_nodes ) = index_batch( \@auth_records, \@bib_records );
 
-    if (@auth_records) {
-        my $auth_chunks = natatime $at_a_time, @auth_records;
-        while ( !$no_nodes && ( my @auth_chunk = $auth_chunks->() ) ) {
-            try {
-                $auth_indexer->update_index( \@auth_chunk );
-            } catch {
-                $logger->warn( sprintf "Update of elastic index failed with: %s", $_ );
-                if ( is_no_nodes_error($_) ) {
-                    $no_nodes = 1;
-                    $auth_indexer =
-                        Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::AUTHORITIES_INDEX } );
-                } else {
-                    $index_ok = 0;
-                }
-            };
-        }
-    }
-    if ( !$no_nodes && @bib_records ) {
-        my $biblio_chunks = natatime $at_a_time, @bib_records;
-        while ( !$no_nodes && ( my @bib_chunk = $biblio_chunks->() ) ) {
-            try {
-                $biblio_indexer->update_index( \@bib_chunk );
-            } catch {
-                $logger->warn( sprintf "Update of elastic index failed with: %s", $_ );
-                if ( is_no_nodes_error($_) ) {
-                    $no_nodes = 1;
-                    $biblio_indexer =
-                        Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::BIBLIOS_INDEX } );
-                } else {
-                    $index_ok = 0;
-                }
-            };
-        }
-    }
+    if ($no_nodes) {
 
-    if ( $no_nodes && $index_ok ) {
+        # Elasticsearch is unreachable. Handing the jobs back to the queue does not help: with STOMP the message is
+        # already acknowledged, and with polling the worker slot would just spin. Keep the batch here and retry
+        # until Elasticsearch answers; after $es_retry_max_wait the jobs are marked failed like any indexing error.
+        my $waited_since = time;
+        my $attempt      = 0;
+        my $parent_pid   = getppid();
+        my $on_signal    = sub {
+            $logger->warn( sprintf "Stopping while waiting for Elasticsearch, marking %s job(s) failed", scalar @jobs );
+            $jobs->update( { progress => 1, status => 'failed', ended_on => \'NOW()' } );
+            exit 0;
+        };
+        local $SIG{TERM} = $on_signal;
+        local $SIG{INT}  = $on_signal;
 
-        # ES is unreachable, and no other error occurred — reset jobs to 'new' so they are retried
-        # after reconnection. If a genuine indexing error also occurred, fall through to record
-        # the batch as 'failed' instead, so that error isn't masked by the retry.
-        $logger->warn("Elasticsearch unavailable (NoNodes), resetting jobs for retry");
-        $jobs->update(
-            {
-                progress   => 0,
-                status     => 'new',
-                started_on => undef,
+        while ($no_nodes) {
+
+            # A stop that only signals the parent leaves this worker orphaned, do not keep waiting for an hour
+            $on_signal->() if getppid() != $parent_pid;
+
+            if ( time - $waited_since >= $es_retry_max_wait ) {
+                $logger->warn(
+                    sprintf "Elasticsearch still unavailable after %ss, giving up on %s job(s)",
+                    $es_retry_max_wait, scalar @jobs
+                );
+                $index_ok = 0;
+                last;
             }
-        );
-        return;
+            $logger->warn(
+                sprintf "Elasticsearch unavailable, retrying %s job(s) every %ss (waiting %ss)",
+                scalar @jobs, $es_retry_delay, time - $waited_since
+            ) if $attempt++ % 6 == 0;
+            sleep $es_retry_delay;
+            ( $index_ok, $no_nodes ) = index_batch( \@auth_records, \@bib_records );
+        }
+        $logger->warn(
+            sprintf "Elasticsearch reachable again, %s job(s) indexed after %ss", scalar @jobs,
+            time - $waited_since
+        ) unless $no_nodes;
     }
 
     # Finish
