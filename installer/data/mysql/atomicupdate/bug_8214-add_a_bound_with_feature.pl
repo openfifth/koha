@@ -49,8 +49,8 @@ return {
 
         $dbh->do(
             q{
-            INSERT IGNORE INTO systempreferences (variable, value, options, explanation, type)
-            VALUES ('EnableBoundWithItems', '0', NULL, 'Enable the bound-with feature to allow linking one item to multiple bibliographic records', 'YesNo')
+            INSERT IGNORE INTO systempreferences (variable, value)
+            VALUES ('EnableBoundWithItems', '0')
         }
         );
         say_success( $out, "Added new system preference 'EnableBoundWithItems'" );
