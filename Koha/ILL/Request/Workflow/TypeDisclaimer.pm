@@ -19,6 +19,8 @@ package Koha::ILL::Request::Workflow::TypeDisclaimer;
 
 use Modern::Perl;
 
+use Koha::ILL::TypeDisclaimers;
+
 use POSIX qw( strftime );
 
 use base qw(Koha::ILL::Request::Workflow);
@@ -52,23 +54,19 @@ Given $params, return true if type disclaimer should be shown
 sub show_type_disclaimer {
     my ( $self, $request ) = @_;
 
-    my $disc_sys_pref = $self->_get_type_disclaimer_sys_pref;
+    return 0 unless $self->{metadata}->{type};
 
-    my $disc_info = $self->_get_type_disclaimer_info(
-        $self->_get_type_disclaimer_sys_pref,
-        $self->{metadata}->{type}
-    );
+    my $disc_info = $self->get_type_disclaimer_info( $self->{metadata}->{type} );
+
+    $disc_info = $self->_filter_uncompleted_fields( $disc_info, $request );
 
     return
 
-        # ILLModuleDisclaimerByType contains correct YAML
-        %{$disc_sys_pref}
+        # ILLModuleDisclaimerByType was parsed correctly
+        $disc_info
 
-        # Check that we have info to display for this type
-        && $disc_info
-
-        # ILLModuleDisclaimerByType contains at least 'all'
-        && $disc_sys_pref->{all}
+        # There are fields remaining to fill out
+        && @{ $disc_info->{fields} }
 
         # Type disclaimer has not yet been submitted
         && !$self->{metadata}->{type_disclaimer_submitted}
@@ -91,12 +89,11 @@ Given $params, return true if type disclaimer should be rendered
 =cut
 
 sub type_disclaimer_template_params {
-    my ( $self, $params ) = @_;
+    my ( $self, $params, $request ) = @_;
 
-    my $disc_info = $self->_get_type_disclaimer_info(
-        $self->_get_type_disclaimer_sys_pref,
-        $params->{type}
-    );
+    my $disc_info = $self->get_type_disclaimer_info( $params->{type} );
+
+    $disc_info = $self->_filter_uncompleted_fields( $disc_info, $request );
 
     $params->{method} = 'typedisclaimer' if $self->{ui_context} eq 'staff';
     delete $params->{stage}              if $self->{ui_context} eq 'staff';
@@ -119,58 +116,142 @@ sub type_disclaimer_template_params {
 
     $type_disclaimer->after_request_created($params, $request);
 
-Actions that need to be done after the request has been created
+Actions that need to be done after the request has been created.
+
+Returns 1 on success, 0 on failure.
 
 =cut
 
 sub after_request_created {
     my ( $self, $params, $request ) = @_;
 
-    # Store type disclaimer date and value
-    my $type_disclaimer_date = {
-        illrequest_id => $request->illrequest_id,
-        type          => "type_disclaimer_date",
-        value         => strftime( "%Y-%m-%dT%H:%M:%S", localtime( time() ) ),
-        readonly      => 0
-    };
-    Koha::ILL::Request::Attribute->new($type_disclaimer_date)->store;
+    my $disc_info = $self->get_type_disclaimer_info( $params->{type} );
 
-    my $type_disclaimer_value = {
-        illrequest_id => $request->illrequest_id,
-        type          => "type_disclaimer_value",
-        value         => $params->{type_disclaimer_value},
-        readonly      => 0
-    };
-    Koha::ILL::Request::Attribute->new($type_disclaimer_value)->store;
+    $disc_info = $self->_filter_uncompleted_fields( $disc_info, $request );
+
+    # Validate required parameters before creating record of disclaimer
+    return 0
+        unless @{ $disc_info->{fields} };
+
+    foreach my $field ( @{ $disc_info->{fields} } ) {
+        my $value = $params->{ 'type_disclaimer_value_' . $field->{code} };
+
+        next unless $value;
+
+        my $type_disclaimer = {
+            illrequest_id => $request->illrequest_id,
+            code          => $field->{code},
+            text          => $field->{text},
+            value         => $value,
+            date          => strftime( "%Y-%m-%dT%H:%M:%S", localtime( time() ) )
+        };
+
+        Koha::ILL::TypeDisclaimer->new($type_disclaimer)->store;
+    }
+
+    return 1;
 }
 
-=head3 _get_type_disclaimer_info
+=head3 clear_type_disclaimer
+
+    $type_disclaimer->clear_type_disclaimer($request);
+
+Clears the record of the type disclaimer for the given request.
+
+=cut
+
+sub clear_type_disclaimer {
+    my ( $self, $request ) = @_;
+
+    $request->ill_type_disclaimers->delete();
+}
+
+=head3 get_type_disclaimer_info
 
     my $type_disclaimer_info =
-      $self->_get_type_disclaimer_info( $type_disclaimer_sys_pref, $request_type );
+      Koha::ILL::Request::Workflow::TypeDisclaimer->get_type_disclaimer_info( $request_type );
 
-Given ILLModuleDisclaimerByType sys pref and type, returns the respective
+Given request type, returns the respective
 type disclaimer info
 Returns undef if sys pref is empty or malformed
 =cut
 
-sub _get_type_disclaimer_info {
-    my ( $self, $disc_sys_pref, $type ) = @_;
+sub get_type_disclaimer_info {
+    my ( $class, $type ) = @_;
+
+    my $disc_sys_pref = $class->_get_type_disclaimer_sys_pref;
 
     my @matching_request_type =
         map ( $_ eq $type ? $_ : (), keys %$disc_sys_pref );
 
     my $disc_info = undef;
+    my $matched_type;
     if ( scalar @matching_request_type ) {
-        return if $disc_sys_pref->{$type}->{bypass};
-
-        $disc_info->{text}   = $disc_sys_pref->{$type}->{text};
-        $disc_info->{av_cat} = $disc_sys_pref->{$type}->{av_category_code};
+        $matched_type = $disc_sys_pref->{$type};
     } elsif ( $disc_sys_pref->{all} ) {
-        $disc_info->{text}   = $disc_sys_pref->{all}->{text};
-        $disc_info->{av_cat} = $disc_sys_pref->{all}->{av_category_code};
+        $matched_type = $disc_sys_pref->{all};
     }
+
+    my $fields;
+    if ( exists $matched_type->{fields} ) {
+        $fields = $matched_type->{fields};
+    } else {
+        $fields = [
+            {
+                text   => $matched_type->{text}, av_category_code => $matched_type->{av_category_code},
+                code   => $matched_type->{code} // 'unlabelled',
+                bypass => $matched_type->{bypass},
+            }
+        ];
+    }
+
+    $disc_info->{fields} = [
+        map {
+            $fields->[$_]->{text} && $fields->[$_]->{av_category_code} && $fields->[$_]->{code}
+                ? {
+                text   => $fields->[$_]->{text}, av_cat => $fields->[$_]->{av_category_code},
+                code   => $fields->[$_]->{code},
+                bypass => $fields->[$_]->{bypass} // $matched_type->{bypass},
+                }
+                : ()
+        } 0 .. @{$fields} - 1
+    ];
+
+    # Check for duplicate codes
+    my %codes;
+    foreach my $field ( @{ $disc_info->{fields} } ) {
+        return if exists $codes{ $field->{code} };
+        $codes{ $field->{code} } = 1;
+    }
+
     return $disc_info;
+}
+
+=head3 _filter_uncompleted_fields
+
+    my $disc_info = $self->_filter_uncompleted_fields($disc_info, $request);
+
+Filters disclaimer fields to only those that haven't yet been completed.
+
+=cut
+
+sub _filter_uncompleted_fields {
+    my ( $self, $disc_info, $request ) = @_;
+    return unless $disc_info;
+
+    my $result = {%$disc_info};
+    my @fields = @{ $disc_info->{fields} };
+
+    if ($request) {
+        my %completed_codes;
+        $completed_codes{$_} = 1 for ( $request->ill_type_disclaimers->get_column('code') );
+        @fields = grep { !exists $completed_codes{ $_->{code} } } @fields;
+    }
+
+    @fields = grep { !$_->{bypass} } @fields;
+
+    $result->{fields} = \@fields;
+    return $result;
 }
 
 =head3 _get_type_disclaimer_sys_pref

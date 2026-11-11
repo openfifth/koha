@@ -18,7 +18,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 6;
+use Test::More tests => 14;
 
 use Test::MockModule;
 use Test::MockObject;
@@ -109,6 +109,145 @@ my $request = $req_1->load_backend('Mock');
 is(
     $type_disclaimer->show_type_disclaimer($request),
     1, 'able to show type disclaimer form'
+);
+
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ fields:
+   - text: |
+      <h2>HTML title</h2>
+      <p>This is an HTML paragraph</p>
+      <p>This is another HTML paragraph</p>
+     av_category_code: YES_NO
+     code: one
+   - text: |
+      <h2>HTML title</h2>
+      <p>This is an HTML paragraph</p>
+      <p>This is another HTML paragraph</p>
+     av_category_code: YES_NO
+     bypass: 1
+     code: two
+article:
+ text: copyright text for all article type requests
+ av_category_code: YES_NO
+ bypass: 1"
+);
+
+is(
+    $type_disclaimer->show_type_disclaimer($request),
+    1, 'able to show type disclaimer form with some fields bypassed'
+);
+
+# Mock ILLModuleDisclaimerByType to test bypass
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ text: |
+  <h2>HTML title</h2>
+  <p>This is an HTML paragraph</p>
+  <p>This is another HTML paragraph</p>
+ av_category_code: YES_NO
+journal:
+ text: text
+ av_category_code: YES_NO
+ bypass: 1"
+);
+
+ok(
+    !$type_disclaimer->show_type_disclaimer($request),
+    'can bypass type disclaimer form'
+);
+
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ text: |
+  <h2>HTML title</h2>
+  <p>This is an HTML paragraph</p>
+  <p>This is another HTML paragraph</p>
+ av_category_code: YES_NO
+journal:
+ fields:
+   - text: text
+     av_category_code: YES_NO
+     code: one
+     bypass: 1"
+);
+
+ok(
+    !$type_disclaimer->show_type_disclaimer($request),
+    'can bypass type disclaimer form in fields'
+);
+
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ text: |
+  <h2>HTML title</h2>
+  <p>This is an HTML paragraph</p>
+  <p>This is another HTML paragraph</p>
+ av_category_code: YES_NO
+journal:
+ bypass: 1
+ fields:
+   - text: text
+     code: one
+     av_category_code: YES_NO"
+);
+
+ok(
+    !$type_disclaimer->show_type_disclaimer($request),
+    'can bypass type disclaimer form across fields'
+);
+
+# Check validation
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ fields:
+   - code: one
+     av_category_code: YES_NO"
+);
+
+ok(
+    !$type_disclaimer->show_type_disclaimer($request),
+    'field text is required'
+);
+
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ fields:
+   - text: one
+     av_category_code: YES_NO"
+);
+
+ok(
+    !$type_disclaimer->show_type_disclaimer($request),
+    'field code is required'
+);
+
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ fields:
+   - text: one
+     code: one"
+);
+
+ok(
+    !$type_disclaimer->show_type_disclaimer($request),
+    'field av_category_code is required'
+);
+
+t::lib::Mocks::mock_preference(
+    'ILLModuleDisclaimerByType', "all:
+ fields:
+   - text: one
+     code: one
+     av_category_code: YES_NO
+   - text: two
+     code: one
+     av_category_code: YES_NO"
+);
+
+ok(
+    !$type_disclaimer->show_type_disclaimer($request),
+    'duplicate code is not allowed'
 );
 
 # Mock ILLModuleDisclaimerByType with invalid YAML

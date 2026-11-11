@@ -705,18 +705,10 @@
                                         [% END %]
                                     </li>
                                 [% END %]
-                                [% type_disclaimer_value = request.get_type_disclaimer_value %]
-                                [% IF type_disclaimer_value %]
-                                    <li class="type_disclaimer_value">
-                                        <span class="label type_disclaimer_value">Type disclaimer value:</span>
-                                        [% type_disclaimer_value | html %]
-                                    </li>
-                                [% END %]
-                                [% type_disclaimer_date = request.get_type_disclaimer_date %]
-                                [% IF type_disclaimer_date %]
-                                    <li class="type_disclaimer_date">
-                                        <span class="label type_disclaimer_date">Type disclaimer date:</span>
-                                        [% type_disclaimer_date | $KohaDates with_hours => 1 %]
+                                [% IF Koha.Preference('ILLModuleDisclaimerByType') %]
+                                    <li class="type_disclaimer_modal">
+                                        <span class="label type_disclaimer_value">Type disclaimer:</span>
+                                        <a id="typeDisclaimerModalOpen" href="#">View details</a>
                                     </li>
                                 [% END %]
                                 [% IF request.cost.defined %]
@@ -853,6 +845,39 @@
                             </div>
                         </div>
                     </div>
+                    <div id="typeDisclaimerModal" class="modal" tabindex="-1" role="dialog" aria-labelledby="typeDisclaimerModalLabel" aria-hidden="true">
+                        <div class="modal-dialog">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h1 class="modal-title" id="typeDisclaimerModalLabel"> Type Disclaimer</h1>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <td>Text</td>
+                                                <td>Value</td>
+                                                <td>Date</td>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            [% FOREACH type_disclaimer IN request.get_type_disclaimers_ordered %]
+                                                <tr>
+                                                    <td>[% type_disclaimer.text | $raw %]</td>
+                                                    <td>[% type_disclaimer.value | html %]</td>
+                                                    <td>[% type_disclaimer.date | html %]</td>
+                                                </tr>
+                                            [% END %]
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="modal-footer">
+                                    <button class="btn btn-default" data-bs-dismiss="modal">Close</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 [% ELSIF op == 'illlist' %]
                     <!-- illlist -->
                     <h1>
@@ -921,15 +946,18 @@
                         <form method="post" id="typedisclaimer-form">
                             [% INCLUDE 'csrf-token.inc' %]
                             <fieldset class="rows">
-                                [% disclaimer.text | $raw %]
-                                [% SET disc_av_category_code = AuthorisedValues.GetAuthValueDropbox(disclaimer.av_cat) %]
-                                [% IF disc_av_category_code.count %]
+                                [% FOREACH field IN disclaimer.fields %]
+                                    [% field.text | $raw %]
+                                    [% SET disc_av_category_code = AuthorisedValues.GetAuthValueDropbox(field.av_cat) %]
+                                    [% IF disc_av_category_code.count %]
+                                        <br />
+                                        <select name="type_disclaimer_value_[% field.code | $raw %]">
+                                            [% FOR av_option IN disc_av_category_code %]
+                                                <option value="[% av_option.lib_opac | html %]">[% av_option.lib_opac | html %]</option>
+                                            [% END %]
+                                        </select>
+                                    [% END %]
                                     <br />
-                                    <select name="type_disclaimer_value">
-                                        [% FOR av_option IN disc_av_category_code %]
-                                            <option value="[% av_option.lib_opac | html %]">[% av_option.lib_opac | html %]</option>
-                                        [% END %]
-                                    </select>
                                 [% END %]
                             </fieldset>
                             <fieldset class="action">
@@ -1175,6 +1203,10 @@
                     },
                 });
             }
+
+            $("#typeDisclaimerModalOpen").click(function (e) {
+                $("#typeDisclaimerModal").modal("show");
+            });
         </script>
         [% INCLUDE 'ill-list-table-strings.inc' %]
         [% INCLUDE 'ill-batch-table-strings.inc' %]

@@ -20,7 +20,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 10;
+use Test::More tests => 9;
 use Test::MockModule;
 
 use Koha::ILL::Requests;
@@ -118,66 +118,149 @@ subtest 'extended_attributes() tests' => sub {
     $schema->storage->txn_rollback;
 };
 
-subtest 'get_type_disclaimer_value() tests' => sub {
+subtest 'type disclaimers' => sub {
 
-    plan tests => 2;
+    plan tests => 19;
 
     $schema->storage->txn_begin;
 
+    t::lib::Mocks::mock_preference(
+        'ILLModuleDisclaimerByType', "all:
+ fields:
+   - code: one
+     text: Question One
+     av_category_code: YES_NO
+   - code: two
+     text: Question Two
+     av_category_code: YES_NO"
+    );
+
     my $request = $builder->build_object( { class => 'Koha::ILL::Requests' } );
 
+    $request->extended_attributes(
+        [
+            { type => 'type', value => 'book' },
+        ]
+    );
+
+    my @disclaimers = $request->get_type_disclaimers_ordered;
     is(
-        $request->get_type_disclaimer_value, undef,
-        'get_type_disclaimer_value() returns undef if no get_type_disclaimer_value is set'
+        scalar @disclaimers, 0,
+        'get_type_disclaimers_ordered() returns empty list if no disclaimers have been filled'
+    );
+
+    my @uncompleted = sort $request->get_uncompleted_type_disclaimers;
+    is_deeply(
+        \@uncompleted, [ 'one', 'two' ],
+        'get_uncompleted_type_disclaimers returns all codes if no disclaimers have been filled'
     );
 
     $builder->build_object(
         {
-            class => 'Koha::ILL::Request::Attributes',
+            class => 'Koha::ILL::TypeDisclaimers',
             value => {
                 illrequest_id => $request->illrequest_id,
-                type          => 'type_disclaimer_value',
-                value         => 'Yes'
+                text          => 'Question Two',
+                code          => 'two',
+                value         => 'Yes',
             }
         }
     );
 
+    @disclaimers = $request->get_type_disclaimers_ordered;
+    is( scalar @disclaimers, 1, 'get_type_disclaimers_ordered() returns single disclaimer' );
     is(
-        $request->get_type_disclaimer_value, "Yes",
-        'get_type_disclaimer_value() returns the value if is set'
+        $disclaimers[0]->text, "Question Two",
+        'get_type_disclaimers_ordered() returns correct single disclaimer'
     );
 
-    $schema->storage->txn_rollback;
-};
-
-subtest 'get_type_disclaimer_date() tests' => sub {
-
-    plan tests => 2;
-
-    $schema->storage->txn_begin;
-
-    my $request = $builder->build_object( { class => 'Koha::ILL::Requests' } );
-
-    is(
-        $request->get_type_disclaimer_date, undef,
-        'get_type_disclaimer_date() returns undef if no get_type_disclaimer_date is set'
-    );
+    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
+    is_deeply( \@uncompleted, ['one'], 'get_uncompleted_type_disclaimers excludes completed disclaimer code' );
 
     $builder->build_object(
         {
-            class => 'Koha::ILL::Request::Attributes',
+            class => 'Koha::ILL::TypeDisclaimers',
             value => {
                 illrequest_id => $request->illrequest_id,
-                type          => 'type_disclaimer_date',
-                value         => '2023-11-27T14:27:01'
+                text          => 'Question Nine',
+                code          => 'nine',
+                value         => 'Yes',
             }
         }
     );
 
+    @disclaimers = $request->get_type_disclaimers_ordered;
+    is( scalar @disclaimers, 2, 'get_type_disclaimers_ordered() returns unrecognised disclaimers' );
     is(
-        $request->get_type_disclaimer_date, "2023-11-27T14:27:01",
-        'get_type_disclaimer_date() returns the value if is set'
+        $disclaimers[0]->text, "Question Nine",
+        'get_type_disclaimers_ordered() returns unrecognised disclaimers first'
     );
+    is(
+        $disclaimers[1]->text, "Question Two",
+        'get_type_disclaimers_ordered() returns recognised disclaimers last'
+    );
+
+    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
+    is_deeply( \@uncompleted, ['one'], 'get_uncompleted_type_disclaimers ignores unrecognised codes' );
+
+    $builder->build_object(
+        {
+            class => 'Koha::ILL::TypeDisclaimers',
+            value => {
+                illrequest_id => $request->illrequest_id,
+                text          => 'Question One',
+                code          => 'one',
+                value         => 'Yes',
+            }
+        }
+    );
+
+    @disclaimers = $request->get_type_disclaimers_ordered;
+    is( scalar @disclaimers, 3, 'get_type_disclaimers_ordered() returns all disclaimers' );
+    is(
+        $disclaimers[0]->text, "Question Nine",
+        'get_type_disclaimers_ordered() returns unrecognised disclaimers first'
+    );
+    is(
+        $disclaimers[1]->text, "Question One",
+        'get_type_disclaimers_ordered() returns recognised disclaimers last'
+    );
+    is(
+        $disclaimers[2]->text, "Question Two",
+        'get_type_disclaimers_ordered() returns recognised disclaimers last'
+    );
+
+    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
+    is_deeply( \@uncompleted, [], 'get_uncompleted_type_disclaimers returns empty when all disclaimers completed' );
+
+    t::lib::Mocks::mock_preference(
+        'ILLModuleDisclaimerByType', "all:
+ fields:
+   - code: two
+     text: Question Two
+     av_category_code: YES_NO
+   - code: one
+     text: Question One
+     av_category_code: YES_NO"
+    );
+
+    @disclaimers = $request->get_type_disclaimers_ordered;
+    is( scalar @disclaimers, 3, 'get_type_disclaimers_ordered() returns all disclaimers' );
+    is(
+        $disclaimers[0]->text, "Question Nine",
+        'get_type_disclaimers_ordered() returns unrecognised disclaimers first'
+    );
+    is(
+        $disclaimers[1]->text, "Question Two",
+        'get_type_disclaimers_ordered() responds to system preference order'
+    );
+    is(
+        $disclaimers[2]->text, "Question One",
+        'get_type_disclaimers_ordered() responds to system preference order'
+    );
+
+    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
+    is_deeply( \@uncompleted, [] );
 
     $schema->storage->txn_rollback;
 };

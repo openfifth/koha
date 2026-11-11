@@ -40,6 +40,7 @@ use Koha::ILL::Batches;
 use Koha::ILL::Comments;
 use Koha::ILL::Request::Attributes;
 use Koha::ILL::Request::Logger;
+use Koha::ILL::TypeDisclaimers;
 use Koha::ItemTypes;
 use Koha::Items;
 use Koha::Libraries;
@@ -267,6 +268,20 @@ sub library {
     my ($self) = @_;
 
     return Koha::Library->_new_from_dbic( scalar $self->_result->library );
+}
+
+=head3 ill_type_disclaimers
+
+    my $disclaimers = $request->ill_type_disclaimers;
+
+Returns the linked I<Koha::ILL::TypeDisclaimers> objects.
+
+=cut
+
+sub ill_type_disclaimers {
+    my ($self) = @_;
+
+    return Koha::ILL::TypeDisclaimers->_new_from_dbic( scalar $self->_result->ill_type_disclaimers );
 }
 
 =head3 extended_attributes
@@ -1296,19 +1311,58 @@ sub get_type {
     return $attr->value;
 }
 
-=head3 get_type_disclaimer_value
+=head3 get_type_disclaimers_ordered
 
-    my $type = $abstract->get_type_disclaimer_value();
+    my @disclaimers = $request->get_type_disclaimers_ordered;
 
-Return the value submitted in the type disclaimer workflow stage
+Get a list of completed type disclaimers, in the same order as specified in the
+ILLModuleDisclaimerByType system preference.
 
 =cut
 
-sub get_type_disclaimer_value {
+sub get_type_disclaimers_ordered {
+    my ($self)      = @_;
+    my @disclaimers = $self->ill_type_disclaimers->as_list;
+    my $type        = $self->get_type;
+    return unless $type;
+
+    require Koha::ILL::Request::Workflow::TypeDisclaimer;
+
+    my $disclaimer_info = Koha::ILL::Request::Workflow::TypeDisclaimer->get_type_disclaimer_info($type);
+
+    my %code_indexes;
+    while ( my ( $i, $field ) = each @{ $disclaimer_info->{fields} } ) {
+        $code_indexes{ $field->{code} } = $i;
+    }
+
+    @disclaimers = sort { ( $code_indexes{ $a->code } // -1 ) <=> ( $code_indexes{ $b->code } // -1 ) } @disclaimers;
+
+    return @disclaimers;
+}
+
+=head3 get_uncompleted_type_disclaimers
+
+    my @codes = $request->get_uncompleted_type_disclaimers;
+
+Get a list of codes for type disclaimers associated with this request by the ILLModuleDisclaimerByType system
+preference, which haven't been filled out.
+
+=cut
+
+sub get_uncompleted_type_disclaimers {
     my ($self) = @_;
-    my $attr = $self->extended_attributes->find( { type => 'type_disclaimer_value' } );
-    return if !$attr;
-    return $attr->value;
+    my $type = $self->get_type;
+    return unless $type;
+
+    require Koha::ILL::Request::Workflow::TypeDisclaimer;
+
+    my $disclaimer_info = Koha::ILL::Request::Workflow::TypeDisclaimer->get_type_disclaimer_info($type);
+
+    my %codes;
+    $codes{ $_->{code} } = 1 for @{ $disclaimer_info->{fields} };
+    delete $codes{$_} for $self->ill_type_disclaimers->get_column('code');
+
+    return keys %codes;
 }
 
 =head3 set_copyright_clearance_confirmed
@@ -1393,21 +1447,6 @@ sub get_copyright_clearance_confirmed {
     my ($self) = @_;
     my $attr = $self->extended_attributes->find( { type => 'copyrightclearance_confirmed' } );
     return $attr ? ( $attr->value ? 1 : 0 ) : 0;
-}
-
-=head3 get_type_disclaimer_date
-
-    my $type = $abstract->type_disclaimer_date();
-
-Return the time the disclaimer was submitted in the type disclaimer workflow stage
-
-=cut
-
-sub get_type_disclaimer_date {
-    my ($self) = @_;
-    my $attr = $self->extended_attributes->find( { type => 'type_disclaimer_date' } );
-    return if !$attr;
-    return $attr->value;
 }
 
 =head3 manager
