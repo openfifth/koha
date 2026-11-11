@@ -198,8 +198,8 @@ sub get_type_disclaimer_info {
     } else {
         $fields = [
             {
-                text   => $matched_type->{text}, av_category_code => $matched_type->{av_category_code},
-                code   => $matched_type->{code} // 'unlabelled',
+                text   => $matched_type->{text},                 av_category_code => $matched_type->{av_category_code},
+                code   => $matched_type->{code} // 'unlabelled', interface        => $matched_type->{interface},
                 bypass => $matched_type->{bypass},
             }
         ];
@@ -209,9 +209,10 @@ sub get_type_disclaimer_info {
         map {
             $fields->[$_]->{text} && $fields->[$_]->{av_category_code} && $fields->[$_]->{code}
                 ? {
-                text   => $fields->[$_]->{text}, av_cat => $fields->[$_]->{av_category_code},
-                code   => $fields->[$_]->{code},
-                bypass => $fields->[$_]->{bypass} // $matched_type->{bypass},
+                text      => $fields->[$_]->{text}, av_cat => $fields->[$_]->{av_category_code},
+                code      => $fields->[$_]->{code},
+                interface => ( $fields->[$_]->{bypass} ? 'none' : undef ) // $fields->[$_]->{interface}
+                    // ( $matched_type->{bypass} ? 'none' : undef ) // $matched_type->{interface} // 'both',
                 }
                 : ()
         } 0 .. @{$fields} - 1
@@ -248,7 +249,12 @@ sub _filter_uncompleted_fields {
         @fields = grep { !exists $completed_codes{ $_->{code} } } @fields;
     }
 
-    @fields = grep { !$_->{bypass} } @fields;
+    @fields = grep { $_->{interface} ne 'none' } @fields;
+    if ( $self->{ui_context} ) {
+        @fields =
+            grep { !defined $_->{interface} || $_->{interface} eq 'both' || $_->{interface} eq $self->{ui_context} }
+            @fields;
+    }
 
     $result->{fields} = \@fields;
     return $result;
