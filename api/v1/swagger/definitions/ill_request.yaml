@@ -119,6 +119,11 @@ properties:
       - integer
       - "null"
     description: The linked comment objects count (x-koha-embed)
+  completed_type_disclaimer_prompts_count:
+    type:
+      - integer
+      - "null"
+    description: The linked completed type disclaimer prompt objects count (x-koha-embed)
   extended_attributes:
     type:
       - array
@@ -149,6 +154,11 @@ properties:
       - object
       - "null"
     description: The linked patron object (x-koha-embed)
+  uncompleted_type_disclaimer_prompts:
+    type:
+      - array
+      - "null"
+    description: The linked uncompleted type disclaimer prompts (x-koha-embed)
   _strings:
     type:
       - object
