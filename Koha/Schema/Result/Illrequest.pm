@@ -349,6 +349,21 @@ __PACKAGE__->belongs_to(
   { is_deferrable => 1, on_delete => "CASCADE", on_update => "CASCADE" },
 );
 
+=head2 ill_type_disclaimers
+
+Type: has_many
+
+Related object: L<Koha::Schema::Result::IllTypeDisclaimer>
+
+=cut
+
+__PACKAGE__->has_many(
+  "ill_type_disclaimers",
+  "Koha::Schema::Result::IllTypeDisclaimer",
+  { "foreign.illrequest_id" => "self.illrequest_id" },
+  { cascade_copy => 0, cascade_delete => 0 },
+);
+
 =head2 illcomments
 
 Type: has_many
@@ -400,8 +415,8 @@ __PACKAGE__->belongs_to(
 );
 
 
-# Created by DBIx::Class::Schema::Loader v0.07051 @ 2026-05-06 20:57:38
-# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:g44uJHfnZE/4EcCZzMINIg
+# Created by DBIx::Class::Schema::Loader v0.07053 @ 2026-11-11 12:40:51
+# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:Lbxtv7Hk8LyptGkRmdDKaA
 
 __PACKAGE__->has_many(
   "comments",
