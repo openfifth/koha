@@ -53,6 +53,7 @@ use Koha::Exceptions::PatronAccountLink;
 use Koha::Holds;
 use Koha::HoldGroups;
 use Koha::ILL::Requests;
+use Koha::ILL::TypeDisclaimerPrompts;
 use Koha::ItemTypes;
 use Koha::Old::Checkouts;
 use Koha::Patron::Attributes;
@@ -1925,6 +1926,20 @@ Method that returns the related I<Koha::ILL::Requests> iterator.
 sub ill_requests {
     my ($self) = @_;
     return Koha::ILL::Requests->_new_from_dbic( scalar $self->_result->ill_requests );
+}
+
+=head3 ill_type_disclaimer_prompts
+
+    my $prompts = $patron->ill_type_disclaimer_prompts;
+
+Returns the linked I<Koha::ILL::TypeDisclaimerPrompts> objects.
+
+=cut
+
+sub ill_type_disclaimer_prompts {
+    my ($self) = @_;
+
+    return Koha::ILL::TypeDisclaimerPrompts->_new_from_dbic( scalar $self->_result->ill_type_disclaimer_prompts );
 }
 
 =head3 pending_checkouts

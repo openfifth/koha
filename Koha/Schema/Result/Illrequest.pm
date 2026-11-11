@@ -490,6 +490,48 @@ __PACKAGE__->belongs_to(
     },
 );
 
+=head2 uncompleted_ill_type_disclaimer_prompts
+
+Type: has_many
+
+Related object: L<Koha::Schema::Result::IllTypeDisclaimerPrompt>
+
+=cut
+
+__PACKAGE__->has_many(
+  "uncompleted_ill_type_disclaimer_prompts",
+    "Koha::Schema::Result::IllTypeDisclaimerPrompt",
+    sub {
+    my $args = shift;
+    return {
+      "$args->{foreign_alias}.illrequest_id" => { -ident => "$args->{self_alias}.illrequest_id" },
+      "$args->{foreign_alias}.date_replied"       => undef,
+    };
+  },
+  { cascade_copy => 0, cascade_delete => 0 },
+);
+
+=head2 completed_ill_type_disclaimer_prompts
+
+Type: has_many
+
+Related object: L<Koha::Schema::Result::IllTypeDisclaimerPrompt>
+
+=cut
+
+__PACKAGE__->has_many(
+  "completed_ill_type_disclaimer_prompts",
+    "Koha::Schema::Result::IllTypeDisclaimerPrompt",
+    sub {
+    my $args = shift;
+    return {
+      "$args->{foreign_alias}.illrequest_id" => { -ident => "$args->{self_alias}.illrequest_id" },
+      "$args->{foreign_alias}.date_replied"       => { '!=' => undef },
+    };
+  },
+  { cascade_copy => 0, cascade_delete => 0 },
+);
+
 =head2 koha_object_class
 
 Missing POD for koha_object_class.
