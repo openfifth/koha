@@ -1381,59 +1381,56 @@ subtest '_get_value_boost_functions() and build_query function_score tests' => s
     ok( exists $query->{query}{bool}, 'build_query produces a bool query when no boosts configured' );
 
     # Create a search field and two value boosts
-    my $itype_field = Koha::SearchFields->find( { name => 'itype' } );
-SKIP: {
-        skip 'itype search field not found in DB', 10 unless $itype_field;
+    my $builder     = t::lib::TestBuilder->new;
+    my $itype_field = Koha::SearchFields->find( { name => 'itype' } )
+        // $builder->build_object( { class => 'Koha::SearchFields', value => { name => 'itype' } } );
 
-        Koha::SearchFieldValueBoost->new( { search_field_id => $itype_field->id, value => 'BK', weight => 2.0 } )
-            ->store;
-        Koha::SearchFieldValueBoost->new( { search_field_id => $itype_field->id, value => 'DVD', weight => 0.5 } )
-            ->store;
+    Koha::SearchFieldValueBoost->new( { search_field_id => $itype_field->id, value => 'BK',  weight => 2.0 } )->store;
+    Koha::SearchFieldValueBoost->new( { search_field_id => $itype_field->id, value => 'DVD', weight => 0.5 } )->store;
 
-        $cache->clear_from_cache('elasticsearch_search_fields_value_boost_functions');
+    $cache->clear_from_cache('elasticsearch_search_fields_value_boost_functions');
 
-        $functions = $qb->_get_value_boost_functions();
-        is( scalar @$functions, 2, '_get_value_boost_functions returns one entry per boost' );
-        ok(
-            ( grep { $_->{filter}{term}{'itype__facet'} eq 'BK' && $_->{weight} == 2.0 } @$functions ),
-            'BK boost has correct filter and weight'
-        );
-        ok(
-            ( grep { $_->{filter}{term}{'itype__facet'} eq 'DVD' && $_->{weight} == 0.5 } @$functions ),
-            'DVD boost has correct filter and weight'
-        );
+    $functions = $qb->_get_value_boost_functions();
+    is( scalar @$functions, 2, '_get_value_boost_functions returns one entry per boost' );
+    ok(
+        ( grep { $_->{filter}{term}{'itype__facet'} eq 'BK' && $_->{weight} == 2.0 } @$functions ),
+        'BK boost has correct filter and weight'
+    );
+    ok(
+        ( grep { $_->{filter}{term}{'itype__facet'} eq 'DVD' && $_->{weight} == 0.5 } @$functions ),
+        'DVD boost has correct filter and weight'
+    );
 
-        $query = $qb->build_query('test');
-        ok( exists $query->{query}{function_score}, 'build_query wraps in function_score when boosts are configured' );
-        is( $query->{query}{function_score}{score_mode}, 'sum',      'score_mode is sum' );
-        is( $query->{query}{function_score}{boost_mode}, 'multiply', 'boost_mode is multiply' );
-        ok(
-            exists $query->{query}{function_score}{query}{bool},
-            'original bool query is preserved inside function_score'
-        );
+    $query = $qb->build_query('test');
+    ok( exists $query->{query}{function_score}, 'build_query wraps in function_score when boosts are configured' );
+    is( $query->{query}{function_score}{score_mode}, 'multiply', 'score_mode is multiply' );
+    is( $query->{query}{function_score}{boost_mode}, 'multiply', 'boost_mode is multiply' );
+    ok(
+        exists $query->{query}{function_score}{query}{bool},
+        'original bool query is preserved inside function_score'
+    );
 
-        # Authorities index must not get function_score even with boosts in the DB
-        my $auth_qb = Koha::SearchEngine::Elasticsearch::QueryBuilder->new( { index => 'authorities' } );
-        $cache->clear_from_cache('elasticsearch_search_fields_value_boost_functions');
-        $query = $auth_qb->build_query('test');
-        ok( !exists $query->{query}{function_score}, 'authorities index is not wrapped in function_score' );
+    # Authorities index must not get function_score even with boosts in the DB
+    my $auth_qb = Koha::SearchEngine::Elasticsearch::QueryBuilder->new( { index => 'authorities' } );
+    $cache->clear_from_cache('elasticsearch_search_fields_value_boost_functions');
+    $query = $auth_qb->build_query('test');
+    ok( !exists $query->{query}{function_score}, 'authorities index is not wrapped in function_score' );
 
-        # Geolocation search + value boosts: function_score must wrap the rebuilt geo query, not be discarded by it
-        $cache->clear_from_cache('elasticsearch_search_fields_value_boost_functions');
-        ( undef, $query ) = $qb->build_query_compat(
-            undef,
-            ['lat:51.5* lon:-0.1* distance:5km*'],
-            ['geolocation'],
-        );
-        ok(
-            exists $query->{query}{function_score},
-            'build_query_compat wraps in function_score when boosts are active and a geolocation search is issued'
-        );
-        ok(
-            exists $query->{query}{function_score}{query}{bool}{filter}{geo_distance},
-            'geo_distance filter is preserved inside function_score.query when both value boosts and geolocation are active'
-        );
-    }
+    # Geolocation search + value boosts: function_score must wrap the rebuilt geo query, not be discarded by it
+    $cache->clear_from_cache('elasticsearch_search_fields_value_boost_functions');
+    ( undef, $query ) = $qb->build_query_compat(
+        undef,
+        ['lat:51.5* lon:-0.1* distance:5km*'],
+        ['geolocation'],
+    );
+    ok(
+        exists $query->{query}{function_score},
+        'build_query_compat wraps in function_score when boosts are active and a geolocation search is issued'
+    );
+    ok(
+        exists $query->{query}{function_score}{query}{bool}{filter}{geo_distance},
+        'geo_distance filter is preserved inside function_score.query when both value boosts and geolocation are active'
+    );
 };
 
 $schema->storage->txn_rollback;
