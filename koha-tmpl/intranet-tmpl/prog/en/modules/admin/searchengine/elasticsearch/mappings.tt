@@ -690,7 +690,9 @@
                 "<td></td><td></td><td></td>" +
                 '<td><button type="button" class="btn btn-default btn-xs delete-value-boost" data-id="' +
                 boost.id +
-                '"><i class="fa fa-trash"></i> Delete</button></td>' +
+                '"><i class="fa fa-trash"></i> ' +
+                _("Delete") +
+                "</button></td>" +
                 "</tr>"
             );
         }
@@ -718,12 +720,12 @@
 
         function value_boost_error_message(json) {
             if (json.code === "invalid_value_boost_params") {
-                return "A search field and value are required to add a relevance boost.";
+                return _("A search field and value are required to add a relevance boost.");
             }
             if (json.code === "invalid_value_boost_weight") {
-                return "Invalid boost weight '" + json.weight + "', must be a positive decimal number no greater than 999.99.";
+                return _("Invalid boost weight '%s', must be a positive decimal number no greater than 999.99.").format(json.weight);
             }
-            return "An error occurred.";
+            return _("An error occurred.");
         }
 
         $("#add_value_boost_button").on("click", function () {
@@ -749,7 +751,7 @@
                     $("#value_boosts_table tbody").append($row);
 
                     if (boost.match_count === 0) {
-                        $("#value_boost_errors").append($('<div class="alert alert-warning"></div>').text("This boost currently matches 0 records in the index — check the value for typos or missing punctuation."));
+                        $("#value_boost_errors").append($('<div class="alert alert-warning"></div>').text(_("This boost currently matches 0 records in the index — check the value for typos or missing punctuation.")));
                     }
 
                     $("#value_boost_value").val("");
