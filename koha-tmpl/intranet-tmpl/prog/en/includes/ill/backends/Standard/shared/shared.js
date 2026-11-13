@@ -30,6 +30,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 $(this).prepend(
                     '<input type="hidden" name="change_type" value="1" />'
                 );
+                $(
+                    "#create_form input[name=type_disclaimer_submitted]"
+                ).remove();
             })
             .submit();
     });

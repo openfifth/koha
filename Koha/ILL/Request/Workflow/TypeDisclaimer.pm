@@ -69,13 +69,7 @@ sub show_type_disclaimer {
         && @{ $disc_info->{fields} }
 
         # Type disclaimer has not yet been submitted
-        && !$self->{metadata}->{type_disclaimer_submitted}
-
-        # The form has been submitted and the backend is able to create the request
-        && $request->_backend_capability(
-        'can_create_request',
-        $self->{metadata}
-        );
+        && !$self->{metadata}->{type_disclaimer_submitted};
 }
 
 =head3 type_disclaimer_template_params
