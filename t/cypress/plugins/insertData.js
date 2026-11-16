@@ -137,6 +137,7 @@ const insertSampleBiblio = async ({
             _strings,
             biblio,
             bundle_host,
+            biblio_links,
             item_group_item,
             recall,
             return_claim,
