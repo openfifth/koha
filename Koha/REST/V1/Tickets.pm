@@ -266,13 +266,25 @@ sub add_update {
             );
 
             if ($letter) {
-                my $message_id = C4::Letters::EnqueueLetter(
-                    {
-                        letter                 => $letter,
-                        borrowernumber         => $update->ticket->reporter_id,
-                        message_transport_type => 'email',
-                    }
-                );
+                my $message_id;
+
+                if ( $update->ticket->reporter ) {
+                    $message_id = C4::Letters::EnqueueLetter(
+                        {
+                            letter                 => $letter,
+                            borrowernumber         => $update->ticket->reporter_id,
+                            message_transport_type => 'email',
+                        }
+                    );
+                } else {
+                    $message_id = C4::Letters::EnqueueLetter(
+                        {
+                            letter                 => $letter,
+                            to_address             => $update->ticket->reporter_contact_email,
+                            message_transport_type => 'email',
+                        }
+                    );
+                }
             }
         }
 
