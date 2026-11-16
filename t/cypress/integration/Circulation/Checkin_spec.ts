@@ -16,6 +16,7 @@ const PREFS = {
     BlockReturnOfLostItems: "0",
     BlockReturnOfWithdrawnItems: "1",
     CircConfirmItemParts: "0",
+    EnableBoundWithItems: "0",
     ClaimReturnedLostValue: "",
     AutoClaimReturnStatusOnCheckin: "",
     HoldsAutoFill: "0",
@@ -81,6 +82,46 @@ function createHold(item, pickup_library_id) {
             ]);
             return objects;
         });
+}
+
+// Bind the item to a second record, and place a hold on that record. The
+// titles are set apart, the sample records all have the same one.
+function createBoundWithHold(objects, { home_title, bound_title }) {
+    const item = objects.items[0];
+    return cy.task("insertSampleBiblio", { item_count: 0 }).then(bound => {
+        cleanupLater(bound);
+        dbQuery("UPDATE biblio SET title=? WHERE biblionumber=?", [
+            home_title,
+            objects.biblio.biblio_id,
+        ]);
+        cy.set_syspref("EnableBoundWithItems", "1");
+        cleanupQueryLater("DELETE FROM item_biblio_links WHERE itemnumber=?", [
+            item.item_id,
+        ]);
+        dbQuery(
+            "INSERT INTO item_biblio_links (itemnumber, biblionumber, link_type) VALUES (?, ?, 'binding')",
+            [item.item_id, bound.biblio.biblio_id]
+        );
+        return cy
+            .task("insertSampleHold", {
+                biblio: bound.biblio,
+                library_id: LOGGED_IN_LIBRARY,
+            })
+            .then(holdObjects => {
+                cleanupLater(holdObjects);
+                cleanupLater({ category: holdObjects.patron_category });
+                cleanupQueryLater(
+                    "DELETE FROM old_reserves WHERE reserve_id=?",
+                    [holdObjects.hold.hold_id]
+                );
+                // The title is set once the hold exists, the record can
+                // be given none
+                return dbQuery(
+                    "UPDATE biblio SET title=? WHERE biblionumber=?",
+                    [bound_title, bound.biblio.biblio_id]
+                ).then(() => cy.wrap({ bound, ...holdObjects }));
+            });
+    });
 }
 
 // Rows the check-in leaves behind for the item, which do not belong to any
@@ -727,6 +768,86 @@ describe("Circulation - Check in", () => {
                         expect(rows[0].itemnumber).to.eq(item.item_id);
                         expect(rows[0].branchcode).to.eq(LOGGED_IN_LIBRARY);
                     });
+                });
+            });
+        });
+
+        it("says which record a hold on a bound-with item is for", () => {
+            createCheckout().then(objects => {
+                const item = objects.items[0];
+                const home_title = "Record the item lives on";
+                const bound_title = "Record the item is bound to";
+                createBoundWithHold(objects, { home_title, bound_title }).then(
+                    ({ bound }) => {
+                        visitCheckin();
+                        checkin(item.external_id);
+
+                        // The hold is for the bound record, not for the
+                        // record the item lives on
+                        checkinModal()
+                            .should("be.visible")
+                            .and("contain", "Hold found")
+                            .within(() => {
+                                cy.get("h3 a")
+                                    .first()
+                                    .should("contain", bound_title)
+                                    .and(
+                                        "have.attr",
+                                        "href",
+                                        `/cgi-bin/koha/catalogue/detail.pl?biblionumber=${bound.biblio.biblio_id}`
+                                    );
+                                cy.get(".bound-with-note")
+                                    .should("contain", "Bound-with item")
+                                    .and("contain", home_title)
+                                    .find("a")
+                                    .should(
+                                        "have.attr",
+                                        "href",
+                                        `/cgi-bin/koha/catalogue/detail.pl?biblionumber=${objects.biblio.biblio_id}`
+                                    );
+                            });
+                    }
+                );
+            });
+        });
+
+        it("keeps the heading when the record of a bound-with hold has no title", () => {
+            createCheckout().then(objects => {
+                const item = objects.items[0];
+                const home_title = "Record the item lives on";
+                createBoundWithHold(objects, {
+                    home_title,
+                    bound_title: null,
+                }).then(() => {
+                    visitCheckin();
+                    checkin(item.external_id);
+
+                    // The heading stays the one of the record of the item,
+                    // with its barcode
+                    checkinModal()
+                        .should("be.visible")
+                        .and("contain", "Hold found")
+                        .within(() => {
+                            cy.get("h3").should("contain", home_title);
+                            cy.get("h3").should("contain", item.external_id);
+                        });
+                });
+            });
+        });
+
+        it("does not mention a bound-with item for a hold on the record of the item", () => {
+            createCheckout().then(objects => {
+                const item = objects.items[0];
+                cy.set_syspref("EnableBoundWithItems", "1");
+                createHold(item, LOGGED_IN_LIBRARY).then(() => {
+                    visitCheckin();
+                    checkin(item.external_id);
+
+                    checkinModal()
+                        .should("be.visible")
+                        .and("contain", "Hold found")
+                        .and("contain", objects.biblio.title)
+                        .and("not.contain", "Bound-with item");
                 });
             });
         });

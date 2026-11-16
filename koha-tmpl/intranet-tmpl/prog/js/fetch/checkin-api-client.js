@@ -26,7 +26,7 @@ export class CheckinAPIClient {
                     body,
                     headers: {
                         "x-koha-embed":
-                            "item+strings,item.biblio,checkout,checkout.patron,checkout.patron.checkouts+count,hold,hold.patron+strings,hold.patron.notification_summary,transfer,recall,recall.patron+strings,recall.patron.notification_summary",
+                            "item+strings,item.biblio,checkout,checkout.patron,checkout.patron.checkouts+count,hold,hold.biblio,hold.patron+strings,hold.patron.notification_summary,transfer,recall,recall.patron+strings,recall.patron.notification_summary",
                         "x-koha-override": "not_issued",
                     },
                     mark_submitting: false,

@@ -19,14 +19,14 @@
 
                 <div class="modal-body">
                     <!-- Item info (not shown for transfers - they render their own) -->
-                    <h3 v-if="itemTitle && item._action_type !== 'transfer'">
+                    <h3 v-if="titleShown && item._action_type !== 'transfer'">
                         <a
-                            v-if="biblioId"
-                            :href="`/cgi-bin/koha/catalogue/detail.pl?biblionumber=${biblioId}`"
+                            v-if="titleBiblioId"
+                            :href="`/cgi-bin/koha/catalogue/detail.pl?biblionumber=${titleBiblioId}`"
                         >
-                            {{ itemTitle }}
+                            {{ titleShown }}
                         </a>
-                        <span v-else>{{ itemTitle }}</span>
+                        <span v-else>{{ titleShown }}</span>
                         <div v-if="itemBarcode" class="hold-found-barcode">
                             (<a
                                 v-if="biblioId"
@@ -36,6 +36,23 @@
                             >)
                         </div>
                     </h3>
+
+                    <!-- The hold is for another record than the one of the item (bound-with) -->
+                    <div
+                        v-if="
+                            item._action_type === 'hold' && boundWithHoldBiblio
+                        "
+                        class="alert alert-info bound-with-note"
+                    >
+                        {{
+                            $__("Bound-with item: the hold is for this title.")
+                        }}
+                        {{ $__("The item record itself lives on:") }}
+                        <a
+                            :href="`/cgi-bin/koha/catalogue/detail.pl?biblionumber=${biblioId}`"
+                            >{{ itemTitle || itemBarcode }}</a
+                        >
+                    </div>
 
                     <!-- Patron note recorded on the checkout (issue.note) -->
                     <div v-if="patronNote" class="alert alert-info patron-note">
@@ -865,6 +882,36 @@ export default {
             () => props.item?.item?.biblio?.biblio_id || null
         );
 
+        // The record a hold is for, when it is not the record of the item:
+        // the item is bound to the record the hold was placed on
+        const boundWithHoldBiblio = computed(() => {
+            const hold_biblio = props.item?.hold?.biblio;
+            const item_biblio = props.item?.item?.biblio;
+            if (!hold_biblio || !item_biblio) return null;
+            return hold_biblio.biblio_id !== item_biblio.biblio_id
+                ? hold_biblio
+                : null;
+        });
+
+        // The heading is the record the hold is for. A record can have no
+        // title: the heading then stays the one of the record of the item
+        const holdRecordShown = computed(() =>
+            props.item?._action_type === "hold" &&
+            boundWithHoldBiblio.value?.title
+                ? boundWithHoldBiblio.value
+                : null
+        );
+        const titleShown = computed(() =>
+            holdRecordShown.value
+                ? holdRecordShown.value.title
+                : itemTitle.value
+        );
+        const titleBiblioId = computed(() =>
+            holdRecordShown.value
+                ? holdRecordShown.value.biblio_id
+                : biblioId.value
+        );
+
         const itemId = computed(() => props.item?.item?.item_id || null);
 
         const modalTitle = computed(() => {
@@ -1140,6 +1187,9 @@ export default {
             itemBarcode,
             itemTitle,
             biblioId,
+            boundWithHoldBiblio,
+            titleShown,
+            titleBiblioId,
             itemId,
             modalTitle,
             holdInfo,

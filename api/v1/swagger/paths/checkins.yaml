@@ -143,6 +143,7 @@
             - debits
             - desk
             - hold
+            - hold.biblio
             - hold.patron
             - hold.patron+strings
             - hold.patron.notification_summary

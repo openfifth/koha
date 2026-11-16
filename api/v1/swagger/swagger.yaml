@@ -922,6 +922,7 @@ parameters:
         - debits
         - desk
         - hold
+        - hold.biblio
         - hold.patron
         - hold.patron.notification_summary
         - item

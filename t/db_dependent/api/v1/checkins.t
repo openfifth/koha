@@ -3,7 +3,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 21;
+use Test::More tests => 22;
 use Test::MockModule;
 use Test::Mojo;
 use Test::Warn;
@@ -22,6 +22,7 @@ use Koha::CirculationRules;
 use Koha::DateTime::Format::RFC3339;
 use Koha::Exceptions::Checkin;
 use Koha::Holds;
+use Koha::Item::BiblioLink;
 use Koha::Old::Checkouts;
 use Koha::Recalls;
 use Koha::Token;
@@ -717,6 +718,84 @@ subtest 'add - post-return processing' => sub {
     );
     $missing->discard_changes;
     is( $missing->itemlost, 2, 'Missing item marked lost' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'add - hold on a bound-with item' => sub {
+
+    plan tests => 10;
+
+    $schema->storage->txn_begin;
+
+    my $library   = $builder->build_object( { class => 'Koha::Libraries' } );
+    my $librarian = $builder->build_object(
+        { class => 'Koha::Patrons', value => { flags => 2, branchcode => $library->branchcode } } );
+    my $password = 'thePassword123';
+    $librarian->set_password( { password => $password, skip_validation => 1 } );
+    my $userid = $librarian->userid;
+
+    my $patron = $builder->build_object( { class => 'Koha::Patrons', value => { flags => 0 } } );
+    my $holder = $builder->build_object( { class => 'Koha::Patrons', value => { flags => 0 } } );
+
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode, borrowernumber => $librarian->borrowernumber } );
+    t::lib::Mocks::mock_preference( 'UseRecalls',           'off' );
+    t::lib::Mocks::mock_preference( 'EnableBoundWithItems', 1 );
+    t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue',   0 );
+
+    # The item lives on a record, the hold is on the record the item is bound to
+    my $home_biblio  = $builder->build_sample_biblio;
+    my $bound_biblio = $builder->build_sample_biblio;
+    my $item =
+        $builder->build_sample_item( { biblionumber => $home_biblio->biblionumber, library => $library->branchcode } );
+    Koha::Item::BiblioLink->new(
+        {
+            itemnumber   => $item->itemnumber,
+            biblionumber => $bound_biblio->biblionumber,
+            link_type    => 'binding',
+        }
+    )->store( { skip_record_index => 1 } );
+    AddIssue( $patron, $item->barcode );
+    my $hold_id = AddReserve(
+        {
+            branchcode     => $library->branchcode,
+            borrowernumber => $holder->borrowernumber,
+            biblionumber   => $bound_biblio->biblionumber,
+            priority       => 1,
+        }
+    );
+
+    $t->post_ok(
+        "//$userid:$password\@/api/v1/checkins" => { 'x-koha-embed' => 'item.biblio,hold,hold.biblio' } => json =>
+            { item_id => $item->id } )
+        ->status_is(200)
+        ->json_is( '/hold/hold_id'          => $hold_id,                   'The hold on the bound record is trapped' )
+        ->json_is( '/item/biblio/biblio_id' => $home_biblio->biblionumber, 'The item is on its own record' )
+        ->json_is(
+        '/hold/biblio/biblio_id' => $bound_biblio->biblionumber,
+        'The record the hold is for can be embedded'
+        )->json_is( '/hold/biblio/title' => $bound_biblio->title, 'The title of the record the hold is for' );
+
+    # The record of a hold on the record of the item is the record of the item
+    my $own_item = $builder->build_sample_item( { library => $library->branchcode } );
+    AddIssue( $patron, $own_item->barcode );
+    my $own_hold_id = AddReserve(
+        {
+            branchcode     => $library->branchcode,
+            borrowernumber => $holder->borrowernumber,
+            biblionumber   => $own_item->biblionumber,
+            priority       => 1,
+        }
+    );
+    $t->post_ok(
+        "//$userid:$password\@/api/v1/checkins" => { 'x-koha-embed' => 'item.biblio,hold,hold.biblio' } => json =>
+            { item_id => $own_item->id } )
+        ->status_is(200)
+        ->json_is( '/hold/hold_id' => $own_hold_id, 'The hold on the record of the item is trapped' )
+        ->json_is(
+        '/hold/biblio/biblio_id' => $own_item->biblionumber,
+        'The record the hold is for is the record of the item'
+        );
 
     $schema->storage->txn_rollback;
 };
