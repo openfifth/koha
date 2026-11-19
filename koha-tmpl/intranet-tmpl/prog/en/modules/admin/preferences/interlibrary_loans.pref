@@ -115,3 +115,15 @@ Interlibrary loans:
             - "If no backend is selected, automatic backend selection will not take place."
             - pref: AutoILLBackendPriority
               type: ill-backends
+    ISO18626:
+        -
+            - "Use"
+            - pref: ISO18626SupplyingAgencyId
+            - "of type"
+            - pref: ISO18626SupplyingAgencyIdType
+              default: ISIL
+              choices:
+                  ISIL: ISIL
+                  ICOLC: ICOLC
+                  DNUCNI: DNUCNI
+            - "as this Koha's agency ID when sending ISO 18626 supplying agency messages. If empty, the supplying agency ID from the incoming request is used, or UNKNOWN if the request has none."
