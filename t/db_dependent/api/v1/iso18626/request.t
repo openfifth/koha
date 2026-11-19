@@ -38,8 +38,9 @@ use Koha::DateUtils qw( format_sqldatetime );
 my $schema  = Koha::Database->new->schema;
 my $builder = t::lib::TestBuilder->new;
 
-t::lib::Mocks::mock_preference( 'RESTBasicAuth', 1 );
-t::lib::Mocks::mock_preference( 'ILLModule',     1 );
+t::lib::Mocks::mock_preference( 'RESTBasicAuth',             1 );
+t::lib::Mocks::mock_preference( 'ILLModule',                 1 );
+t::lib::Mocks::mock_preference( 'ISO18626SupplyingAgencyId', 'SUP' );
 
 my $t = Test::Mojo->new('Koha::REST::V1');
 
