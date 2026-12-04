@@ -14,6 +14,7 @@ use C4::Log      qw( cronlogaction );
 
 use Koha::DateUtils qw( dt_from_string output_pref );
 use Koha::Email;
+use Koha::Libraries;
 use Koha::Util::OpenDocument qw( generate_ods );
 use Koha::SMTP::Servers;
 use Koha::Account;
@@ -27,6 +28,7 @@ my (
     $ods,
     $delimiter,
     @letter_codes,
+    @libraries,
     $send,
     @emails,
     $skip_charges,
@@ -37,16 +39,17 @@ cronlogaction( { info => $command_line_options } );
 
 $send = 1;
 GetOptions(
-    'h|help'        => \$help,
-    's|split'       => \$split,
-    'html'          => \$html,
-    'csv'           => \$csv,
-    'ods'           => \$ods,
-    'd|delimiter:s' => \$delimiter,
-    'letter_code:s' => \@letter_codes,
-    'send!'         => \$send,
-    'e|email:s'     => \@emails,
-    'skip-charges'  => \$skip_charges,
+    'h|help'               => \$help,
+    's|split'              => \$split,
+    'html'                 => \$html,
+    'csv'                  => \$csv,
+    'ods'                  => \$ods,
+    'd|delimiter:s'        => \$delimiter,
+    'letter_code:s'        => \@letter_codes,
+    'library|branchcode:s' => \@libraries,
+    'send!'                => \$send,
+    'e|email:s'            => \@emails,
+    'skip-charges'         => \$skip_charges,
 ) || pod2usage(1);
 
 pod2usage(0) if $help;
@@ -83,6 +86,16 @@ if ( $ods and @letter_codes != 1 ) {
     );
 }
 
+@libraries = grep { length } @libraries;
+foreach my $library (@libraries) {
+    pod2usage(
+        {
+            -exitval => 1,
+            -msg     => qq{\nError: '$library' is not a valid library code (branchcode)\n},
+        }
+    ) unless Koha::Libraries->find($library);
+}
+
 $delimiter ||= q|,|;
 
 my $today_iso     = output_pref( { dt => dt_from_string, dateonly => 1, dateformat => 'iso' } );
@@ -95,6 +108,12 @@ my @all_messages = @{ GetPrintMessages() };
     my $letter_code = $_->{letter_code};
     ( grep { $_ eq $letter_code } @letter_codes ) ? $_ : ()
 } @all_messages if @letter_codes;
+
+# Filter by the borrower's home library
+if (@libraries) {
+    my %wanted = map { $_ => 1 } @libraries;
+    @all_messages = grep { defined $_->{branchcode} && $wanted{ $_->{branchcode} } } @all_messages;
+}
 exit unless @all_messages;
 
 my ( $html_filenames, $csv_filenames, $ods_filenames );
@@ -404,7 +423,7 @@ gather_print_notices - Print waiting print notices
 
 =head1 SYNOPSIS
 
-gather_print_notices output_directory [-s|--split] [--html] [--csv] [--ods] [--letter_code=LETTER_CODE] [-e|--email=your_email@example.org] [-h|--help]
+gather_print_notices output_directory [-s|--split] [--html] [--csv] [--ods] [--letter_code=LETTER_CODE] [--library=BRANCHCODE] [-e|--email=your_email@example.org] [-h|--help]
 
 Will print all waiting print notices to the output_directory.
 
@@ -455,6 +474,20 @@ This is the same as the csv parameter but using csv2odf to generate an ods file 
 Filter print messages by letter_code.
 Several letter_code parameters can be given.
 
+=item B<--library>
+
+Filter print messages by the borrower's home library (branchcode).
+Several library parameters can be given, in which case messages for any of
+those libraries are included. An unknown branchcode is reported as an error.
+Messages that are not linked to a borrower have no home library and are not
+included when this option is used.
+
+Unlike --split, which writes one file per home library, this limits which
+messages are processed at all, so a library (or group of libraries) can be
+printed, and marked as sent, on its own schedule.
+
+B<--branchcode> is accepted as an alias for B<--library>.
+
 =item B<-e|--email>
 
 Repeatable.
@@ -478,7 +511,6 @@ Print a brief help message
 Apply a print notice charge to the patron's account
 
 =cut
-
 
 =head1 AUTHOR
 
