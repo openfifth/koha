@@ -861,7 +861,7 @@ subtest 'Backend testing (mocks)' => sub {
 
 subtest 'Backend core methods' => sub {
 
-    plan tests => 28;
+    plan tests => 29;
 
     $schema->storage->txn_begin;
 
@@ -908,6 +908,14 @@ subtest 'Backend core methods' => sub {
             opac_template => "/tmp/Mock/opac-includes/bar.inc",
         },
         "expand_template"
+    );
+
+    t::lib::Mocks::mock_preference( 'AutoILLBackendPriority',        'Mock' );
+    t::lib::Mocks::mock_preference( 'ILLOpacUnauthenticatedRequest', 1 );
+    is(
+        $illrq->expand_template( { error => 1, status => 'missing_unauth_data', method => 'create' } )->{opac_template},
+        'ill/backends/Standard/create.inc',
+        'expand_template falls back to the Standard form on missing_unauth_data'
     );
 
     # backend_create
