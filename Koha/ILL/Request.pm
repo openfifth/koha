@@ -1198,7 +1198,11 @@ sub expand_template {
         return $params;
     }
 
-    if ( $params->{error} && $params->{status} eq 'failed_captcha' && $auto_priority && $unauth_request ) {
+    if (   $params->{error}
+        && ( $params->{status} eq 'failed_captcha' || $params->{status} eq 'missing_unauth_data' )
+        && $auto_priority
+        && $unauth_request )
+    {
         $params->{template}      = $template_name;
         $params->{opac_template} = $template_name;
         $params->{stage}         = 'form';
