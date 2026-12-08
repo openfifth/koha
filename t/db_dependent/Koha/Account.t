@@ -1348,7 +1348,7 @@ subtest 'Koha::Account::pay() generates credit number (Koha::Account::Line->stor
 };
 
 subtest 'Koha::Account::payout_amount() tests' => sub {
-    plan tests => 39;
+    plan tests => 40;
 
     $schema->storage->txn_begin;
 
@@ -1405,6 +1405,14 @@ subtest 'Koha::Account::payout_amount() tests' => sub {
     }
     'Koha::Exceptions::Account::RegisterRequired',
         'Exception thrown for UseCashRegisters:1 + payout_type:CASH + cash_register:undef';
+
+    $payout_params->{cash_register} = '';
+    throws_ok {
+        $account->payout_amount($payout_params);
+    }
+    'Koha::Exceptions::Account::RegisterRequired',
+        'Exception thrown for UseCashRegisters:1 + payout_type:CASH + cash_register:empty string';
+    delete $payout_params->{cash_register};
 
     # Disable cash registers
     t::lib::Mocks::mock_preference( 'UseCashRegisters', 0 );

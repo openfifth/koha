@@ -1095,7 +1095,7 @@ subtest "void() tests" => sub {
 
 subtest "payout() tests" => sub {
 
-    plan tests => 19;
+    plan tests => 20;
 
     $schema->storage->txn_begin;
 
@@ -1214,6 +1214,21 @@ subtest "payout() tests" => sub {
     }
     'Koha::Exceptions::Account::RegisterRequired',
         '->payout() requires a cash_register if payout_type is `CASH`';
+
+    throws_ok {
+        $credit1->payout(
+            {
+                interface     => 'intranet',
+                staff_id      => $staff->borrowernumber,
+                branch        => $branchcode,
+                payout_type   => 'CASH',
+                cash_register => '',
+                amount        => 10
+            }
+        );
+    }
+    'Koha::Exceptions::Account::RegisterRequired',
+        '->payout() treats an empty cash_register as missing';
 
     t::lib::Mocks::mock_preference( 'UseCashRegisters', 0 );
     my $payout = $credit1->payout(

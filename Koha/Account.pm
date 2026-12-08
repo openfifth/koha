@@ -646,7 +646,7 @@ sub payout_amount {
     Koha::Exceptions::Account::RegisterRequired->throw()
         if ( C4::Context->preference("UseCashRegisters")
         && ( $params->{payout_type} eq 'CASH' || $params->{payout_type} eq 'SIP00' )
-        && !defined( $params->{cash_register} ) );
+        && !length( $params->{cash_register} // '' ) );
 
     # Amount should always be passed as a positive value
     my $amount = $params->{amount};

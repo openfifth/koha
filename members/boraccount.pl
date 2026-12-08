@@ -30,6 +30,7 @@ use C4::Members;
 use C4::Accounts;
 use C4::Letters;
 use Koha::Cash::Registers;
+use Koha::Exceptions::Account;
 use Koha::Patrons;
 use Koha::Patron::Categories;
 use Koha::Items;
@@ -71,7 +72,9 @@ output_and_exit_if_error(
     { module => 'members', logged_in_user => $logged_in_user, current_patron => $patron }
 );
 
-my $registerid = $input->param('registerid');
+# An absent, blank or hidden-and-emptied register select must count as "no register"
+my $registerid = scalar $input->param('registerid');
+$registerid = undef unless defined $registerid && $registerid =~ /\S/;
 
 if ( $op eq 'cud-void' ) {
     output_and_exit_if_error( $input, $cookie, $template, { check => 'csrf_token' } );
@@ -100,13 +103,14 @@ if ( $op eq 'cud-payout' ) {
     $account_error = _try_account_action(
         $schema,
         sub {
+            my $register_id = _valid_register( $registerid, $library_id );
             if ( $payment_id eq "" ) {
                 $patron->account->payout_amount(
                     {
                         payout_type   => $payout_type,
                         branch        => $library_id,
                         staff_id      => $logged_in_user->id,
-                        cash_register => $registerid,
+                        cash_register => $register_id,
                         interface     => 'intranet',
                         amount        => $amount,
                     }
@@ -118,7 +122,7 @@ if ( $op eq 'cud-payout' ) {
                         payout_type   => $payout_type,
                         branch        => $library_id,
                         staff_id      => $logged_in_user->id,
-                        cash_register => $registerid,
+                        cash_register => $register_id,
                         interface     => 'intranet',
                         amount        => $amount,
                         note          => $note
@@ -140,7 +144,8 @@ if ( $op eq 'cud-refund' ) {
     $account_error = _try_account_action(
         $schema,
         sub {
-            my $refund = $charge->reduce(
+            my $register_id = $refund_type eq 'AC' ? undef : _valid_register( $registerid, $library_id );
+            my $refund      = $charge->reduce(
                 {
                     reduction_type => 'REFUND',
                     branch         => $library_id,
@@ -156,7 +161,7 @@ if ( $op eq 'cud-refund' ) {
                         payout_type   => $refund_type,
                         branch        => $library_id,
                         staff_id      => $logged_in_user->id,
-                        cash_register => $registerid,
+                        cash_register => $register_id,
                         interface     => 'intranet',
                         amount        => $amount,
                         note          => $note
@@ -288,6 +293,22 @@ $template->param(
 );
 
 output_html_with_http_headers $input, $cookie, $template->output;
+
+# A posted register must be an active register of the library the staff member
+# is logged in at. Anything else (stale id, other library, archived, junk) is
+# treated like a missing register instead of reaching the database.
+sub _valid_register {
+    my ( $register_id, $branchcode ) = @_;
+    return unless defined $register_id;
+
+    my $register =
+        $register_id =~ /^\d+$/
+        ? Koha::Cash::Registers->search( { id => $register_id, branch => $branchcode, archived => 0 } )->next
+        : undef;
+    Koha::Exceptions::Account::RegisterRequired->throw unless $register;
+
+    return $register->id;
+}
 
 # Run a refund/payout inside a transaction. Expected account exceptions roll
 # the transaction back and are returned as a code for the template to show,
