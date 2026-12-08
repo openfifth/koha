@@ -20,7 +20,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 26;
+use Test::More tests => 27;
 
 use Test::Exception;
 use Test::MockModule;
@@ -485,6 +485,83 @@ subtest 'fill() tests' => sub {
         $hold->branchcode( $library_1->branchcode )->store;
 
     };
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'fill() does not commit a partial fill when the hold fee cannot be charged' => sub {
+
+    plan tests => 7;
+
+    $schema->storage->txn_begin;
+
+    my $category = $builder->build_object( { class => 'Koha::Patron::Categories' } );
+    my $patron   = $builder->build_object(
+        {
+            class => 'Koha::Patrons',
+            value => { categorycode => $category->id }
+        }
+    );
+    my $manager = $builder->build_object( { class => 'Koha::Patrons' } );
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+
+    Koha::CirculationRules->set_rules(
+        {
+            branchcode   => undef,
+            categorycode => $category->id,
+            itemtype     => undef,
+            rules        => { hold_fee => 5 }
+        }
+    );
+
+    my $biblio = $builder->build_sample_biblio;
+    my $item   = $builder->build_sample_item( { biblionumber => $biblio->id } );
+    my $hold   = $builder->build_object(
+        {
+            class => 'Koha::Holds',
+            value => {
+                biblionumber   => $biblio->id,
+                borrowernumber => $patron->id,
+                itemnumber     => $item->id,
+                branchcode     => $library->branchcode,
+                found          => 'W',
+                priority       => 0,
+            }
+        }
+    );
+
+    t::lib::Mocks::mock_preference( 'HoldFeeMode', 'any_time_is_collected' );
+    t::lib::Mocks::mock_preference( 'HoldsLog',    1 );
+    t::lib::Mocks::mock_userenv( { patron => $manager, branchcode => $manager->branchcode } );
+
+    # A deadlock on the fee insert rolls the whole transaction back on the server.
+    # The failure must reach the caller, otherwise the rest of fill() carries on
+    # (logging FILL and committing) with the hold untouched and the checkout proceeding.
+    my $mocked_line = Test::MockModule->new('Koha::Account::Line');
+    $mocked_line->mock(
+        store => sub {
+            DBIx::Class::Exception->throw(
+                'DBI Exception: Deadlock found when trying to get lock; try restarting transaction');
+        }
+    );
+
+    throws_ok { $hold->fill } qr/Deadlock found/, 'fill() propagates the failure to charge the hold fee';
+
+    $mocked_line->unmock_all;
+
+    ok( Koha::Holds->find( $hold->id ), 'Hold is still current' );
+    is( Koha::Holds->find( $hold->id )->found, 'W',   'found is still W' );
+    is( Koha::Old::Holds->find( $hold->id ),   undef, 'Hold was not moved to old_reserves' );
+    is(
+        Koha::ActionLogs->search( { module => 'HOLDS', action => 'FILL', object => $hold->id } )->count, 0,
+        'No FILL log written'
+    );
+    is( $patron->account->balance + 0, 0, 'No fee charged' );
+
+    # With the failure gone the same hold can be filled normally
+    $hold = Koha::Holds->find( $hold->id );
+    $hold->fill;
+    is( Koha::Old::Holds->find( $hold->id )->found, 'F', 'Hold filled once the fee can be charged' );
 
     $schema->storage->txn_rollback;
 };

@@ -603,13 +603,10 @@ sub add_debit {
             }
         );
     } catch {
-        if ( ref($_) eq 'Koha::Exceptions::Object::FKConstraint' ) {
-            if ( $_->broken_fk eq 'debit_type_code' ) {
-                Koha::Exceptions::Account::UnrecognisedType->throw( error => 'Type of debit not recognised' );
-            } else {
-                $_->rethrow;
-            }
+        if ( ref($_) eq 'Koha::Exceptions::Object::FKConstraint' && $_->broken_fk eq 'debit_type_code' ) {
+            Koha::Exceptions::Account::UnrecognisedType->throw( error => 'Type of debit not recognised' );
         }
+        die $_;
     };
 
     return $line;

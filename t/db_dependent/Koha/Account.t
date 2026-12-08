@@ -20,7 +20,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 17;
+use Test::More tests => 18;
 use Test::MockModule;
 use Test::Exception;
 use Test::Warn;
@@ -464,6 +464,56 @@ subtest 'add_debit() tests' => sub {
     is( $offset_1->credit_id, undef,       'credit_id is not set for debit 1' );
     is( $offset_2->debit_id,  $line_2->id, 'debit_id is set for debit 2' );
     is( $offset_2->credit_id, undef,       'credit_id is not set for debit 2' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'add_debit() does not swallow database errors' => sub {
+
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    my $patron  = $builder->build_object( { class => 'Koha::Patrons' } );
+    my $account = $patron->account;
+
+    my $mocked_line = Test::MockModule->new('Koha::Account::Line');
+    $mocked_line->mock(
+        store => sub {
+            DBIx::Class::Exception->throw(
+                'DBI Exception: Deadlock found when trying to get lock; try restarting transaction');
+        }
+    );
+
+    throws_ok {
+        $account->add_debit(
+            {
+                amount      => 5,
+                description => 'deadlock',
+                library_id  => $patron->branchcode,
+                type        => 'RENT',
+                user_id     => $patron->id,
+                interface   => 'commandline'
+            }
+        );
+    }
+    qr/Deadlock found/, 'An unexpected database error is not swallowed';
+
+    $mocked_line->unmock_all;
+
+    is( $account->lines->count, 0, 'No account line was created' );
+
+    my $line = $account->add_debit(
+        {
+            amount      => 5,
+            description => 'works again',
+            library_id  => $patron->branchcode,
+            type        => 'RENT',
+            user_id     => $patron->id,
+            interface   => 'commandline'
+        }
+    );
+    is( ref($line), 'Koha::Account::Line', 'add_debit() works once the error is gone' );
 
     $schema->storage->txn_rollback;
 };
