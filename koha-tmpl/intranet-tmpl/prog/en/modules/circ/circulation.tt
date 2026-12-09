@@ -532,7 +532,7 @@
             [% END # /IF ADDITIONAL_MATERIALS %]
 
             [% IF ( RESERVED or RESERVE_WAITING or TRANSFERRED or PROCESSING ) %]
-                <form method="post" action="/cgi-bin/koha/circ/circulation.pl">
+                <form method="post" id="hold-confirm-print-slip" action="/cgi-bin/koha/circ/circulation.pl">
                     [% INCLUDE 'csrf-token.inc' %]
                     <input type="hidden" name="op" value="cud-confirm_hold" />
                     <input type="hidden" name="restoreduedatespec" />
@@ -542,8 +542,9 @@
                     <input type="hidden" name="hold_branch" value="[% resbranchcode | html %]" />
                     <input type="hidden" name="hold_borrower" value="[% resborrowernumber | html %]" />
                     <input type="hidden" name="hold_itemnumber" value="[% item.itemnumber | html %]" />
+                    <input type="hidden" name="print_slip" value="0" />
                     <input type="hidden" name="stickyduedate" value="[% stickyduedate | html %]" />
-                    <button class="btn btn-default print" type="submit" accesskey="p" onclick="Dopop('hold-transfer-slip.pl?reserve_id=[% reserve_id | uri %]&itemnumber=[% item.id | html %]');this.form.submit();"
+                    <button class="btn btn-default print" type="submit" accesskey="p" onclick="Dopop('');this.form.print_slip.value=1;this.form.submit();"
                         ><i class="fa fa-print"></i> Don't check out, confirm hold, and print slip (P)</button
                     >
                 </form>
@@ -1205,6 +1206,10 @@
             var newin = window.open(link, 'popup', 'width=600,height=400,resizable=1,toolbar=0,scrollbars=1,top');
         }
         $(document).ready(function() {
+            [% IF print_slip_reserve_id %]
+                // The hold has been confirmed: load its slip into the popup opened by the click
+                Dopop("hold-transfer-slip.pl?reserve_id=[% print_slip_reserve_id | uri %]");
+            [% END %]
             let barcodeSubmitInFlight = false;
             $('#barcode').off('keypress.preventDouble').on('keypress.preventDouble', function(e) {
                 if (barcodeSubmitInFlight) {

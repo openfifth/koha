@@ -153,6 +153,10 @@ if ( $op eq 'cud-confirm_hold' && $query->param('confirm_hold') ) {
     # diffBranchSend tells ModReserveAffect whether document is expected in this library or not,
     # i.e., whether to apply waiting status
     ModReserveAffect( $hold_itemnumber, $hold_borrowernumber, $diffBranchSend, $reserve_id, $desk_id );
+
+    # The slip must be generated only now that the hold has been updated, otherwise
+    # values set on confirmation (waitingdate, expirationdate...) are missing from it
+    $template->param( print_slip_reserve_id => $reserve_id ) if $query->param('print_slip');
 }
 
 my $logged_in_user = Koha::Patrons->find($loggedinuser);
