@@ -22,10 +22,12 @@ use Mojolicious::Lite;
 use Try::Tiny;
 use Test::MockModule;
 
+use Koha::Acquisition::Orders;
 use Koha::ActionLogs;
 use Koha::Cities;
 use Koha::Holds;
 use Koha::Biblios;
+use Koha::Checkouts;
 use Koha::Patrons;
 use Koha::Patron::Relationship;
 use Koha::ILL::Requests;
@@ -582,6 +584,66 @@ get '/dbic_merge_prefetch_belongs_to_keep' => sub {
     $c->render( json => $attributes, status => 200 );
 };
 
+get '/dbic_merge_prefetch_nested_belongs_to_skip' => sub {
+    my $c          = shift;
+    my $attributes = {};
+    my $result_set = Koha::Checkouts->new;
+    $c->stash( 'koha.embed', { item => { children => { biblio => {} } } } );
+    $c->dbic_merge_prefetch(
+        {
+            attributes      => $attributes,
+            result_set      => $result_set,
+            filtered_params => {},
+        }
+    );
+    $c->render( json => $attributes, status => 200 );
+};
+
+get '/dbic_merge_prefetch_nested_belongs_to_keep_filter' => sub {
+    my $c          = shift;
+    my $attributes = {};
+    my $result_set = Koha::Checkouts->new;
+    $c->stash( 'koha.embed', { item => { children => { biblio => {} } } } );
+    $c->dbic_merge_prefetch(
+        {
+            attributes      => $attributes,
+            result_set      => $result_set,
+            filtered_params => { 'biblio.title' => { like => '%foo%' } },
+        }
+    );
+    $c->render( json => $attributes, status => 200 );
+};
+
+get '/dbic_merge_prefetch_nested_belongs_to_keep_sort' => sub {
+    my $c          = shift;
+    my $attributes = { order_by => [ { -asc => 'biblio.title' } ] };
+    my $result_set = Koha::Checkouts->new;
+    $c->stash( 'koha.embed', { item => { children => { biblio => {} } } } );
+    $c->dbic_merge_prefetch(
+        {
+            attributes      => $attributes,
+            result_set      => $result_set,
+            filtered_params => {},
+        }
+    );
+    $c->render( json => $attributes, status => 200 );
+};
+
+get '/dbic_merge_prefetch_nested_count_keeps_belongs_to' => sub {
+    my $c          = shift;
+    my $attributes = {};
+    my $result_set = Koha::Acquisition::Orders->new;
+    $c->stash( 'koha.embed', { biblio => { children => { items_count => { is_count => 1 } } } } );
+    $c->dbic_merge_prefetch(
+        {
+            attributes      => $attributes,
+            result_set      => $result_set,
+            filtered_params => {},
+        }
+    );
+    $c->render( json => { prefetch => $attributes->{prefetch}, as => $attributes->{'+as'} }, status => 200 );
+};
+
 sub to_model {
     my ($args) = @_;
     $args->{three} = delete $args->{tres}
@@ -611,7 +673,7 @@ get '/ill_requests_count_sort_correctness' => sub {
 # The tests
 
 use Test::NoWarnings;
-use Test::More tests => 17;
+use Test::More tests => 18;
 use Test::Mojo;
 
 subtest 'extract_reserved_params() tests' => sub {
@@ -1325,4 +1387,28 @@ subtest 'dbic_merge_prefetch - belongs_to skipped unless referenced in filter' =
     $t->get_ok('/dbic_merge_prefetch_belongs_to_keep')
         ->status_is(200)
         ->json_is( '/prefetch/0' => 'library', 'library prefetched when referenced in filter' );
+};
+
+subtest 'dbic_merge_prefetch - nested relations keep their belongs_to parent' => sub {
+
+    plan tests => 13;
+
+    my $t = Test::Mojo->new;
+
+    $t->get_ok('/dbic_merge_prefetch_nested_belongs_to_skip')
+        ->status_is(200)
+        ->json_hasnt( '/prefetch', 'item not prefetched when neither item nor biblio is referenced' );
+
+    $t->get_ok('/dbic_merge_prefetch_nested_belongs_to_keep_filter')
+        ->status_is(200)
+        ->json_is( '/prefetch/0/item' => 'biblio', 'item prefetched when the filter references nested biblio' );
+
+    $t->get_ok('/dbic_merge_prefetch_nested_belongs_to_keep_sort')
+        ->status_is(200)
+        ->json_is( '/prefetch/0/item' => 'biblio', 'item prefetched when the sort references nested biblio' );
+
+    $t->get_ok('/dbic_merge_prefetch_nested_count_keeps_belongs_to')
+        ->status_is(200)
+        ->json_is( '/as/0'       => 'biblio.items_count', 'nested +count added under biblio' )
+        ->json_is( '/prefetch/0' => 'biblio',             'biblio prefetched when a nested +count needs it' );
 };

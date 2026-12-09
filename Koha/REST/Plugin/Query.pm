@@ -191,9 +191,11 @@ Generates the DBIC prefetch attribute based on embedded relations, and merges in
                     my $rel_name = ref($parsed) eq 'HASH' ? ( keys %{$parsed} )[0] : $parsed;
                     my $rel_info = $singular_obj->_result->result_source->relationship_info($rel_name);
                     if ( $rel_info && ( $rel_info->{attrs}{accessor} // '' ) eq 'single' ) {
-                        next
-                            unless _params_reference_relation( $filtered_params, $rel_name )
-                            || _order_by_references_relation( $attributes->{order_by}, $rel_name );
+                        next unless any {
+                                   _params_reference_relation( $filtered_params, $_ )
+                                || _order_by_references_relation( $attributes->{order_by}, $_ )
+                                || _order_by_references_relation( $attributes->{'+as'},    $_ )
+                        } _prefetch_aliases($parsed);
                     }
                 }
 
@@ -523,6 +525,23 @@ sub _order_by_references_relation {
         return 1 if $col =~ /^\Q$rel_name\E\./;
     }
     return 0;
+}
+
+=head3 _prefetch_aliases
+
+    my @aliases = _prefetch_aliases( $parsed_prefetch );
+
+Returns every relation name in a parsed DBIC prefetch structure, nested
+children included.
+
+=cut
+
+sub _prefetch_aliases {
+    my ($prefetch) = @_;
+    return ()          unless defined $prefetch;
+    return ($prefetch) unless ref $prefetch;
+    return map { _prefetch_aliases($_) } @{$prefetch} if ref $prefetch eq 'ARRAY';
+    return map { ( $_, _prefetch_aliases( $prefetch->{$_} ) ) } keys %{$prefetch};
 }
 
 =head3 _params_reference_relation
