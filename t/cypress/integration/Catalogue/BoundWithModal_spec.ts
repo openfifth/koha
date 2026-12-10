@@ -93,6 +93,11 @@ describe("Bound-with modal", () => {
             "unlink"
         );
         startUnlink(this.home.biblio.biblio_id);
+        // The confirm step names the item and the record
+        cy.get(`${MODAL} .modal-body`).should(
+            "contain.text",
+            `Are you sure you want to remove the bound-with link between item ${this.home.items[0].external_id} and ${this.bound.biblio.title}?`
+        );
         cy.get(`${MODAL} .modal-footer`)
             .contains("button", "Remove link")
             .click();
@@ -102,6 +107,34 @@ describe("Bound-with modal", () => {
             sql: "SELECT COUNT(*) AS count FROM item_biblio_links WHERE itemnumber=?",
             values: [this.home.items[0].item_id],
         }).then(rows => expect(rows[0].count).to.eq(0));
+    });
+
+    it("is an accessible modal", function () {
+        cy.intercept(
+            "GET",
+            `/api/v1/biblios/${this.home.biblio.biblio_id}/items*`
+        ).as("getItems");
+        visitRecord(this.home.biblio.biblio_id);
+        cy.wait("@getItems");
+        cy.get("#holdings_table .bound-with-manage").first().click();
+
+        cy.get(MODAL).should("have.attr", "aria-modal", "true");
+        cy.focused().closest(MODAL).should("exist");
+
+        // The focus cannot go to the page behind the modal
+        cy.get("#holdings_table .bound-with-manage").first().focus();
+        cy.focused().closest(MODAL).should("exist");
+
+        // Escape in the confirm step goes back to the list
+        cy.get(MODAL).contains("button", "Remove link").click();
+        cy.focused().closest(MODAL).should("exist");
+        cy.focused().type("{esc}");
+        cy.get(`${MODAL} .modal-title`).should("contain", "Bound-with links");
+
+        // Escape closes the modal and gives the focus back to its opener
+        cy.focused().type("{esc}");
+        cy.get(MODAL).should("not.exist");
+        cy.focused().should("have.class", "bound-with-manage");
     });
 
     it("shows the holds warning and removes the link with force", function () {

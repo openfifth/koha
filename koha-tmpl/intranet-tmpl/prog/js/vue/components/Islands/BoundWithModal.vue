@@ -1,9 +1,11 @@
 <template>
     <div v-if="visible">
         <div
+            ref="modalEl"
             class="modal d-block"
             tabindex="-1"
             role="dialog"
+            aria-modal="true"
             aria-labelledby="bound-with-modal-label"
         >
             <div class="modal-dialog modal-lg" role="document">
@@ -46,13 +48,12 @@
                             <p>
                                 {{
                                     $__(
-                                        "Are you sure you want to remove the bound-with link between item"
+                                        "Are you sure you want to remove the bound-with link between item %s and %s?"
+                                    ).format(
+                                        item.external_id,
+                                        biblioTitle(unlinking)
                                     )
                                 }}
-                                <strong>{{ item.external_id }}</strong>
-                                {{ $__("and") }}
-                                <strong>{{ biblioTitle(unlinking) }}</strong
-                                >?
                             </p>
                             <div
                                 v-if="holdsWarning"
@@ -76,7 +77,7 @@
                             </p>
                             <div class="form-group">
                                 <label for="bound-with-barcode"
-                                    >{{ $__("Item barcode") }}:
+                                    >{{ $__("Item barcode:") }}
                                 </label>
                                 <input
                                     id="bound-with-barcode"
@@ -90,9 +91,11 @@
 
                         <template v-else-if="item">
                             <p>
-                                {{ $__("Item") }}
-                                <strong>{{ item.external_id }}</strong> &mdash;
-                                {{ $__("the item record lives on") }}
+                                {{
+                                    $__(
+                                        "Item %s. The item record is on this record:"
+                                    ).format(item.external_id)
+                                }}
                                 <a :href="detailLink(item.biblio_id)">{{
                                     item.biblio && item.biblio.title
                                         ? item.biblio.title
@@ -147,7 +150,7 @@
                                 <h2>{{ $__("Add links") }}</h2>
                                 <div class="form-group">
                                     <label for="bound-with-targets"
-                                        >{{ $__("Records to link") }}:
+                                        >{{ $__("Records to link:") }}
                                     </label>
                                     <FormRelationshipSelect
                                         name="targets"
@@ -168,8 +171,11 @@
                                             <template v-if="biblio.author">
                                                 / {{ biblio.author }}</template
                                             >
-                                            ({{ $__("Record number") }}
-                                            {{ biblio.biblio_id }})
+                                            {{
+                                                $__(
+                                                    "(Record number %s)"
+                                                ).format(biblio.biblio_id)
+                                            }}
                                         </template>
                                     </FormRelationshipSelect>
                                     <div class="hint">
@@ -246,7 +252,7 @@
 </template>
 
 <script>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { $__ } from "@koha-vue/i18n";
 import { APIClient } from "../../fetch/api-client.js";
 import FormRelationshipSelect from "../FormRelationshipSelect.vue";
@@ -282,6 +288,18 @@ export default {
         const holdsWarning = ref(false);
         const saving = ref(false);
         const error = ref(null);
+        const modalEl = ref(null);
+        // The element that had the focus before the modal opened
+        let opener = null;
+
+        // Move the focus into the modal: the barcode field, else the modal
+        const focusModal = () =>
+            nextTick(() => {
+                const el = modalEl.value;
+                if (!el) return;
+                const target = el.querySelector("#bound-with-barcode") || el;
+                target.focus();
+            });
 
         const bindingLinks = computed(() =>
             ((item.value && item.value.biblio_links) || []).filter(
@@ -344,11 +362,16 @@ export default {
                 mode.value = "barcode";
                 managing.value = true;
             }
+            opener = document.activeElement;
             visible.value = true;
+            focusModal();
         };
 
         const close = () => {
             visible.value = false;
+            // The holdings table can redraw, so the opener can be gone
+            if (opener && document.contains(opener)) opener.focus();
+            opener = null;
         };
 
         const postLink = (biblioId, itemId) =>
@@ -409,12 +432,41 @@ export default {
             error.value = null;
             holdsWarning.value = false;
             unlinking.value = link;
+            // The button that was clicked is no longer in the modal
+            focusModal();
         };
 
         const cancelUnlink = () => {
             unlinking.value = null;
             holdsWarning.value = false;
             error.value = null;
+            focusModal();
+        };
+
+        // Keep the keyboard focus inside the modal while it is open
+        const onDocumentFocusin = e => {
+            const el = modalEl.value;
+            if (!visible.value || !el || el.contains(e.target)) return;
+            el.focus();
+        };
+
+        // Escape does what Cancel does in the confirm step, else it closes
+        // the modal. An open vue-select closes its own list on Escape and
+        // does not stop the event, so ignore the event there. vue-select
+        // also removes the focus from its field, so put it on the modal.
+        const onDocumentKeydown = e => {
+            if (e.key !== "Escape" || !visible.value || saving.value) return;
+            if (e.target.closest && e.target.closest(".vs--open")) {
+                nextTick(() => {
+                    if (document.activeElement === document.body) focusModal();
+                });
+                return;
+            }
+            if (unlinking.value) {
+                cancelUnlink();
+            } else {
+                close();
+            }
         };
 
         const unlink = async force => {
@@ -440,12 +492,16 @@ export default {
 
         onMounted(() => {
             window.addEventListener("bound-with:open", onOpen);
+            document.addEventListener("keydown", onDocumentKeydown);
+            document.addEventListener("focusin", onDocumentFocusin);
             if (window.location.hash == "#boundwith") {
                 onOpen({ detail: {} });
             }
         });
         onBeforeUnmount(() => {
             window.removeEventListener("bound-with:open", onOpen);
+            document.removeEventListener("keydown", onDocumentKeydown);
+            document.removeEventListener("focusin", onDocumentFocusin);
         });
 
         return {
@@ -461,6 +517,7 @@ export default {
             holdsWarning,
             saving,
             error,
+            modalEl,
             bindingLinks,
             detailLink,
             biblioTitle,
