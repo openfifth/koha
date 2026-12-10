@@ -796,8 +796,12 @@ describe("Circulation - Check in", () => {
                                         "href",
                                         `/cgi-bin/koha/catalogue/detail.pl?biblionumber=${bound.biblio.biblio_id}`
                                     );
-                                cy.get(".bound-with-note")
-                                    .should("contain", "Bound-with item")
+                                cy.get(".hold-record-note")
+                                    .should(
+                                        "contain",
+                                        "The hold is for this title. The item record is on:"
+                                    )
+                                    .and("not.contain", "Bound-with item")
                                     .and("contain", home_title)
                                     .find("a")
                                     .should(
@@ -835,7 +839,7 @@ describe("Circulation - Check in", () => {
             });
         });
 
-        it("does not mention a bound-with item for a hold on the record of the item", () => {
+        it("does not show the hold record note for a hold on the record of the item", () => {
             createCheckout().then(objects => {
                 const item = objects.items[0];
                 cy.set_syspref("EnableBoundWithItems", "1");
@@ -847,7 +851,7 @@ describe("Circulation - Check in", () => {
                         .should("be.visible")
                         .and("contain", "Hold found")
                         .and("contain", objects.biblio.title)
-                        .and("not.contain", "Bound-with item");
+                        .and("not.contain", "The hold is for this title");
                 });
             });
         });

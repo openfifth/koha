@@ -37,17 +37,17 @@
                         </div>
                     </h3>
 
-                    <!-- The hold is for another record than the one of the item (bound-with) -->
+                    <!-- The hold is for another record than the one of the item
+                         (e.g. a record the item is bound to, or an analytic record) -->
                     <div
-                        v-if="
-                            item._action_type === 'hold' && boundWithHoldBiblio
-                        "
-                        class="alert alert-info bound-with-note"
+                        v-if="item._action_type === 'hold' && otherHoldBiblio"
+                        class="alert alert-info hold-record-note"
                     >
                         {{
-                            $__("Bound-with item: the hold is for this title.")
+                            $__(
+                                "The hold is for this title. The item record is on:"
+                            )
                         }}
-                        {{ $__("The item record itself lives on:") }}
                         <a
                             :href="`/cgi-bin/koha/catalogue/detail.pl?biblionumber=${biblioId}`"
                             >{{ itemTitle || itemBarcode }}</a
@@ -882,9 +882,9 @@ export default {
             () => props.item?.item?.biblio?.biblio_id || null
         );
 
-        // The record a hold is for, when it is not the record of the item:
-        // the item is bound to the record the hold was placed on
-        const boundWithHoldBiblio = computed(() => {
+        // The record a hold is for, when it is not the record of the item,
+        // for example a record the item is bound to
+        const otherHoldBiblio = computed(() => {
             const hold_biblio = props.item?.hold?.biblio;
             const item_biblio = props.item?.item?.biblio;
             if (!hold_biblio || !item_biblio) return null;
@@ -896,9 +896,8 @@ export default {
         // The heading is the record the hold is for. A record can have no
         // title: the heading then stays the one of the record of the item
         const holdRecordShown = computed(() =>
-            props.item?._action_type === "hold" &&
-            boundWithHoldBiblio.value?.title
-                ? boundWithHoldBiblio.value
+            props.item?._action_type === "hold" && otherHoldBiblio.value?.title
+                ? otherHoldBiblio.value
                 : null
         );
         const titleShown = computed(() =>
@@ -1187,7 +1186,7 @@ export default {
             itemBarcode,
             itemTitle,
             biblioId,
-            boundWithHoldBiblio,
+            otherHoldBiblio,
             titleShown,
             titleBiblioId,
             itemId,

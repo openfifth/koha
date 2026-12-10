@@ -40,7 +40,9 @@ between items and bibliographic records (V1)
 =head3 list
 
 Controller function that handles listing the Koha::Item::BiblioLink rows for
-a bibliographic record.
+a bibliographic record. It does not check the EnableBoundWithItems system
+preference, so that existing links can be seen after the feature is turned
+off.
 
 =cut
 
@@ -151,7 +153,9 @@ sub add {
 
 Controller function that handles removing a link between an item and a
 bibliographic record. Refused with a I<409> when holds exist for the item on
-the linked record, unless the I<force> query parameter is passed.
+the linked record, unless the I<force> query parameter is passed. It does not
+check the EnableBoundWithItems system preference, so that existing links can be
+removed after the feature is turned off.
 
 =cut
 
