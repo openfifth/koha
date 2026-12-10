@@ -1,5 +1,5 @@
 use Modern::Perl;
-use Koha::Installer::Output qw(say_warning say_success say_info);
+use Koha::Installer::Output qw(say_success say_info);
 
 return {
     bug_number  => "8214",
@@ -27,17 +27,23 @@ return {
             }
             );
             say_success( $out, "Added new table 'item_biblio_links'" );
+        } else {
+            say_info( $out, "Table 'item_biblio_links' already exists - no changes required" );
         }
 
-        $dbh->do(
+        my $rows = $dbh->do(
             q{
             INSERT IGNORE INTO authorised_value_categories (category_name, is_system)
             VALUES ('ITEM_BIBLIO_LINK_TYPE', 1)
         }
         );
-        say_success( $out, "Added new authorised value category 'ITEM_BIBLIO_LINK_TYPE'" );
+        if ( $rows > 0 ) {
+            say_success( $out, "Added new authorised value category 'ITEM_BIBLIO_LINK_TYPE'" );
+        } else {
+            say_info( $out, "Authorised value category 'ITEM_BIBLIO_LINK_TYPE' already exists - no changes required" );
+        }
 
-        $dbh->do(
+        $rows = $dbh->do(
             q{
             INSERT IGNORE INTO authorised_values (category, authorised_value, lib, lib_opac)
             VALUES
@@ -45,22 +51,37 @@ return {
                 ('ITEM_BIBLIO_LINK_TYPE', 'analytic', 'Analytic', 'Analytic')
         }
         );
-        say_success( $out, "Added authorised values 'binding' and 'analytic' to category 'ITEM_BIBLIO_LINK_TYPE'" );
+        if ( $rows > 0 ) {
+            say_success( $out, "Added $rows authorised value(s) to category 'ITEM_BIBLIO_LINK_TYPE'" );
+        } else {
+            say_info(
+                $out,
+                "Authorised values 'binding' and 'analytic' of category 'ITEM_BIBLIO_LINK_TYPE' already exist - no changes required"
+            );
+        }
 
-        $dbh->do(
+        $rows = $dbh->do(
             q{
             INSERT IGNORE INTO systempreferences (variable, value)
             VALUES ('EnableBoundWithItems', '0')
         }
         );
-        say_success( $out, "Added new system preference 'EnableBoundWithItems'" );
+        if ( $rows > 0 ) {
+            say_success( $out, "Added new system preference 'EnableBoundWithItems'" );
+        } else {
+            say_info( $out, "System preference 'EnableBoundWithItems' already exists - no changes required" );
+        }
 
-        $dbh->do(
+        $rows = $dbh->do(
             q{
             INSERT IGNORE INTO permissions (module_bit, code, description)
             VALUES (9, 'manage_item_biblio_links', 'Create and remove links between items and bibliographic records (e.g. bound-with)')
         }
         );
-        say_success( $out, "Added new permission 'manage_item_biblio_links'" );
+        if ( $rows > 0 ) {
+            say_success( $out, "Added new permission 'manage_item_biblio_links'" );
+        } else {
+            say_info( $out, "Permission 'manage_item_biblio_links' already exists - no changes required" );
+        }
     },
 };
