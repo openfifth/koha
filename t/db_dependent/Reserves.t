@@ -2597,7 +2597,7 @@ subtest 'Hold limit rules count grouped holds as a single unit' => sub {
 
 subtest 'CheckReserves on bound-with (linked) items tests' => sub {
 
-    plan tests => 7;
+    plan tests => 10;
 
     $schema->storage->txn_begin;
 
@@ -2665,6 +2665,45 @@ subtest 'CheckReserves on bound-with (linked) items tests' => sub {
     is( $status,                'Reserved', 'An item-level hold on the linked record traps the shared item' );
     is( $reserve->{reserve_id}, $item_level_reserve_id,   'The item-level linked record hold is returned' );
     is( $reserve->{itemnumber}, $shared_item->itemnumber, 'The hold targets the shared item' );
+
+    Koha::Holds->find($item_level_reserve_id)->cancel;
+
+    # Each record has its own priority 1, so holds on different records tie
+    my $home_reserve_id = AddReserve(
+        {
+            branchcode     => $library->branchcode,
+            borrowernumber => $hold_patron->borrowernumber,
+            biblionumber   => $native_biblio->biblionumber,
+            priority       => 1,
+        }
+    );
+    my $other_patron = $builder->build_object(
+        {
+            class => 'Koha::Patrons',
+            value => { branchcode => $library->branchcode }
+        }
+    );
+    my $older_linked_reserve_id = AddReserve(
+        {
+            branchcode       => $library->branchcode,
+            borrowernumber   => $other_patron->borrowernumber,
+            biblionumber     => $linked_biblio->biblionumber,
+            priority         => 1,
+            reservation_date => dt_from_string->subtract( days => 3 ),
+        }
+    );
+
+    ( $status, $reserve ) = CheckReserves($shared_item);
+    is( $status,                'Reserved',               'A priority tie between records traps the shared item' );
+    is( $reserve->{reserve_id}, $older_linked_reserve_id, 'On a priority tie, the oldest hold is found first' );
+
+    Koha::Holds->find($older_linked_reserve_id)
+        ->set( { reservedate => Koha::Holds->find($home_reserve_id)->reservedate } )->store;
+    ( $status, $reserve ) = CheckReserves($shared_item);
+    is(
+        $reserve->{reserve_id}, $home_reserve_id,
+        'On a priority and date tie, the first placed hold is found first'
+    );
 
     $schema->storage->txn_rollback;
 };

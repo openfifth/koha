@@ -1957,6 +1957,9 @@ C<$biblionumber> may be a single biblionumber or an arrayref of biblionumbers,
 as an item may be linked to several records (e.g. bound-with), all of which
 can carry holds for it.
 
+Holds are sorted by priority, then by reserve date and reserve_id, so that holds
+of the same priority on different records are found in a fixed order.
+
 C<&_Findgroupreserve> returns :
 C<@results> is an array of references-to-hash whose keys are mostly
 fields from the reserves table of the Koha database, plus
@@ -2009,7 +2012,7 @@ sub _Findgroupreserve {
         AND reservedate <= DATE_ADD(NOW(),INTERVAL ? DAY)
         AND suspend = 0
         $skip_non_target_holds_query_sql
-        ORDER BY priority
+        ORDER BY priority, reservedate, reserve_id
     };
     my $sth = $dbh->prepare($hold_target_query);
     $sth->execute( $itemnumber, $lookahead || 0 );
@@ -2044,7 +2047,7 @@ sub _Findgroupreserve {
           AND reserves.reservedate <= DATE_ADD(NOW(),INTERVAL ? DAY)
           AND suspend = 0
           $skip_non_target_holds_query_sql
-          ORDER BY priority
+          ORDER BY priority, reservedate, reserve_id
     };
     $sth = $dbh->prepare($query);
     $sth->execute( @$biblionumbers, $itemnumber, $lookahead || 0 );
