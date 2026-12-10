@@ -252,6 +252,13 @@ import { APIClient } from "../../fetch/api-client.js";
 import FormRelationshipSelect from "../FormRelationshipSelect.vue";
 import "vue-select/dist/vue-select.css";
 
+// The island has no Pinia store, so the requests must not mark the page as
+// submitting. The modal shows the errors itself, not the page-level dialog.
+const QUIET = {
+    mark_submitting: false,
+    config: { suppressDefaultErrorDialog: true },
+};
+
 export default {
     components: { FormRelationshipSelect },
     props: {
@@ -348,8 +355,7 @@ export default {
             linkClient.create(
                 biblioId,
                 { item_id: itemId, link_type: "binding" },
-                // The modal shows the error itself, so it needs the response
-                { return_response: true }
+                QUIET
             );
 
         const linkByBarcode = async () => {
@@ -366,12 +372,11 @@ export default {
                 saving.value = false;
                 return;
             }
-            const result = await postLink(props.biblionumber, found[0].item_id);
-            if (result.ok) {
+            try {
+                await postLink(props.biblionumber, found[0].item_id);
                 window.location.reload();
-            } else {
-                const body = await result.json().catch(() => ({}));
-                error.value = body.error || result.status;
+            } catch (err) {
+                error.value = err.message;
                 saving.value = false;
             }
         };
@@ -384,15 +389,10 @@ export default {
             const failures = [];
             const remaining = [];
             for (const target of targets) {
-                const result = await postLink(
-                    target.biblio_id,
-                    item.value.item_id
-                );
-                if (!result.ok) {
-                    const body = await result.json().catch(() => ({}));
-                    failures.push(
-                        `${target.title}: ${body.error || result.status}`
-                    );
+                try {
+                    await postLink(target.biblio_id, item.value.item_id);
+                } catch (err) {
+                    failures.push(`${target.title}: ${err.message}`);
                     remaining.push(target);
                 }
             }
@@ -421,19 +421,18 @@ export default {
             if (saving.value) return;
             saving.value = true;
             error.value = null;
-            const result = await linkClient.delete(
-                unlinking.value.biblio_id,
-                unlinking.value.item_biblio_link_id,
-                { force }
-            );
-            if (result.status == 204) {
+            try {
+                await linkClient.delete(
+                    unlinking.value.biblio_id,
+                    unlinking.value.item_biblio_link_id,
+                    { force, ...QUIET }
+                );
                 window.location.reload();
-            } else {
-                const body = await result.json().catch(() => ({}));
-                if (result.status == 409 && body.error_code == "holds_exist") {
+            } catch (err) {
+                if (err.status === 409 && err.code === "holds_exist") {
                     holdsWarning.value = true;
                 } else {
-                    error.value = body.error || result.status;
+                    error.value = err.message;
                 }
                 saving.value = false;
             }
