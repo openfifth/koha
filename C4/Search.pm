@@ -2245,8 +2245,7 @@ sub searchResults {
                 $can_place_holds = 0;
             }
         } else {
-            $can_place_holds =
-                $biblio_object->items( { host_items => 1, linked_items => 1 } )->filter_by_for_hold()->count
+            $can_place_holds = $biblio_object->items( { linked_items => 1 } )->filter_by_for_hold()->count
                 if $biblio_object;
         }
         $oldbiblio->{norequests}           = 1 unless $can_place_holds;

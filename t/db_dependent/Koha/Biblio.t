@@ -2945,7 +2945,7 @@ subtest 'CataloguingLog MARC-in-JSON diff tests' => sub {
 
 subtest 'linked_items() and items({ linked_items => 1 }) tests' => sub {
 
-    plan tests => 10;
+    plan tests => 11;
 
     $schema->storage->txn_begin;
 
@@ -3008,6 +3008,18 @@ subtest 'linked_items() and items({ linked_items => 1 }) tests' => sub {
         [ sort $third_biblio->pickup_locations( { patron => $patron } )->get_column('branchcode') ],
         [ sort $other_biblio->pickup_locations( { patron => $patron } )->get_column('branchcode') ],
         'pickup_locations() on a record with only a linked item matches the item record home record'
+    );
+
+    # The items of analytics host records are not used, only linked items
+    t::lib::Mocks::mock_preference( 'EasyAnalyticalRecords', 1 );
+    my $analytic        = $builder->build_sample_biblio( { frameworkcode => '' } );
+    my $analytic_record = $analytic->metadata->record;
+    $analytic_record->append_fields(
+        MARC::Field->new( '773', '', '', 0 => $biblio->biblionumber, 9 => $own_item->itemnumber ) );
+    C4::Biblio::ModBiblio( $analytic_record, $analytic->biblionumber );
+    is(
+        $analytic->get_from_storage->pickup_locations( { patron => $patron } )->count, 0,
+        'pickup_locations() does not use the items of analytics host records'
     );
 
     $schema->storage->txn_rollback;

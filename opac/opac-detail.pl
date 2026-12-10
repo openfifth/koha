@@ -693,7 +693,7 @@ if ( C4::Context->preference('OPACAcquisitionDetails') ) {
 }
 
 # Count the number of items that allow holds at the 'All libraries' rule level
-my $holdable_items = $biblio->items( { host_items => 1, linked_items => 1 } )->filter_by_for_hold->count;
+my $holdable_items = $biblio->items( { linked_items => 1 } )->filter_by_for_hold->count;
 
 # If we have a patron we need to check their policies for holds in the loop below
 # If we don't have a patron, then holdable items determines holdability
