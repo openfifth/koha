@@ -367,7 +367,9 @@ returns 1 if the item is safe to delete,
 
 "linked_analytics" if the item has linked analytic records.
 
-"last_item_for_hold" if the item is the last one on a record on which a biblio-level hold is placed
+"last_item_for_hold" if the item is the last one on a record on which a biblio-level hold is placed.
+When EnableBoundWithItems is enabled, this includes the records the item is
+linked to through item_biblio_links.
 
 When the item is safe to delete but is linked to other bibliographic records
 through item_biblio_links, a non-blocking 'linked_biblios' warning message is
@@ -405,6 +407,11 @@ sub safe_to_delete {
             itemnumber => undef,
         }
         )->count;
+
+    # The item may be the only item of a record it is linked to (e.g. bound-with)
+    $error //= "last_item_for_hold"
+        if C4::Context->preference('EnableBoundWithItems')
+        && grep { $_->strands_biblio_level_holds } $self->biblio_links->as_list;
 
     if ($error) {
         return Koha::Result::Boolean->new(0)->add_message( { message => $error } );

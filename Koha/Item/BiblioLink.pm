@@ -129,27 +129,8 @@ sub delete {
             }
         )->count;
 
-        my $stranded_biblio_level_holds = 0;
-        unless ($item_level_holds) {
-            my $other_item_sources =
-                Koha::Items->search( { biblionumber => $self->biblionumber } )->count +
-                Koha::Item::BiblioLinks->search(
-                {
-                    biblionumber => $self->biblionumber,
-                    id           => { '!=' => $self->id },
-                }
-                )->count;
-            $stranded_biblio_level_holds = Koha::Holds->search(
-                {
-                    biblionumber => $self->biblionumber,
-                    itemnumber   => undef,
-                }
-                )->count
-                unless $other_item_sources;
-        }
-
         Koha::Exceptions::Item::BiblioLink::HoldsExist->throw
-            if $item_level_holds or $stranded_biblio_level_holds;
+            if $item_level_holds or $self->strands_biblio_level_holds;
     }
 
     my $result = $self->SUPER::delete;
@@ -157,6 +138,37 @@ sub delete {
     $self->_trigger_biblio_update($params);
 
     return $result;
+}
+
+=head3 strands_biblio_level_holds
+
+    if ( $link->strands_biblio_level_holds ) { ... }
+
+Returns true when the linked bibliographic record has biblio-level holds and
+this link is its only source of items: the record has no items of its own and
+no other links. Removing the link, or deleting the item, would then leave
+those holds with no item to fill them.
+
+=cut
+
+sub strands_biblio_level_holds {
+    my ($self) = @_;
+
+    my $other_item_sources =
+        Koha::Items->search( { biblionumber => $self->biblionumber } )->count + Koha::Item::BiblioLinks->search(
+        {
+            biblionumber => $self->biblionumber,
+            id           => { '!=' => $self->id },
+        }
+        )->count;
+    return 0 if $other_item_sources;
+
+    return Koha::Holds->search(
+        {
+            biblionumber => $self->biblionumber,
+            itemnumber   => undef,
+        }
+    )->count ? 1 : 0;
 }
 
 =head3 to_api_mapping

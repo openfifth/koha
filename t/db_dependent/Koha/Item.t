@@ -21,7 +21,7 @@ use Modern::Perl;
 use utf8;
 
 use Test::NoWarnings;
-use Test::More tests => 45;
+use Test::More tests => 46;
 use Test::Exception;
 use Test::MockModule;
 use Test::Warn;
@@ -4380,6 +4380,78 @@ subtest 'biblio_links, linked_biblios and linked_biblionumbers tests' => sub {
         ],
         'delete() reindexes the native biblio and all linked biblios'
     );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'safe_to_delete() and biblio level holds on linked records' => sub {
+
+    plan tests => 7;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'EnableBoundWithItems', 1 );
+    t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue',   0 );
+    t::lib::Mocks::mock_preference( 'IndependentBranches',  0 );
+
+    my $native_biblio = $builder->build_sample_biblio();
+    my $linked_biblio = $builder->build_sample_biblio();
+    my $item          = $builder->build_sample_item( { biblionumber => $native_biblio->biblionumber } );
+
+    Koha::Item::BiblioLink->new(
+        {
+            itemnumber   => $item->itemnumber,
+            biblionumber => $linked_biblio->biblionumber,
+            link_type    => 'binding',
+        }
+    )->store( { skip_record_index => 1 } );
+
+    # A biblio level hold on the linked record, which has no other items
+    my $hold = $builder->build_object(
+        {
+            class => 'Koha::Holds',
+            value => { biblionumber => $linked_biblio->biblionumber, itemnumber => undef, found => undef }
+        }
+    );
+
+    my $safe_to_delete = $item->safe_to_delete;
+    ok( !$safe_to_delete, 'The only item of a linked record with a biblio level hold cannot be deleted' );
+    is(
+        @{ $safe_to_delete->messages }[0]->message,
+        'last_item_for_hold',
+        'safe_to_delete reports last_item_for_hold for the linked record'
+    );
+
+    t::lib::Mocks::mock_preference( 'EnableBoundWithItems', 0 );
+    ok( $item->safe_to_delete, 'Links are not checked when EnableBoundWithItems is disabled' );
+    t::lib::Mocks::mock_preference( 'EnableBoundWithItems', 1 );
+
+    # The linked record gets an item of its own, the hold can still be filled
+    my $other_item = $builder->build_sample_item( { biblionumber => $linked_biblio->biblionumber } );
+    ok( $item->safe_to_delete, 'The item can be deleted when the linked record has other items' );
+    $other_item->delete;
+
+    # An item level hold on the linked record is refused as before
+    $hold->delete;
+    $builder->build_object(
+        {
+            class => 'Koha::Holds',
+            value => {
+                biblionumber => $linked_biblio->biblionumber, itemnumber => $item->itemnumber,
+                found        => undef
+            }
+        }
+    );
+    $safe_to_delete = $item->safe_to_delete;
+    ok( !$safe_to_delete, 'An item level hold on the linked record blocks deletion' );
+    is(
+        @{ $safe_to_delete->messages }[0]->message,
+        'item_has_holds',
+        'safe_to_delete reports item_has_holds for an item level hold on the linked record'
+    );
+
+    Koha::Holds->search( { itemnumber => $item->itemnumber } )->delete;
+    ok( $item->safe_to_delete, 'The item can be deleted when no holds are left' );
 
     $schema->storage->txn_rollback;
 };

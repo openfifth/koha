@@ -18,7 +18,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 6;
+use Test::More tests => 7;
 use Test::Exception;
 use Test::MockModule;
 use Test::Warn;
@@ -251,6 +251,69 @@ subtest 'cascade deletion tests' => sub {
         Koha::Item::BiblioLinks->search( { biblionumber => $linked_biblio_2->biblionumber } )->count, 0,
         'Deleting the item removes the remaining link rows by cascade'
     );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'strands_biblio_level_holds() tests' => sub {
+
+    plan tests => 5;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'EnableBoundWithItems', 1 );
+    t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue',   0 );
+
+    my $native_biblio = $builder->build_sample_biblio();
+    my $linked_biblio = $builder->build_sample_biblio();
+    my $item          = $builder->build_sample_item( { biblionumber => $native_biblio->biblionumber } );
+
+    my $link = Koha::Item::BiblioLink->new(
+        {
+            itemnumber   => $item->itemnumber,
+            biblionumber => $linked_biblio->biblionumber,
+            link_type    => 'binding',
+        }
+    )->store( { skip_record_index => 1 } );
+
+    ok( !$link->strands_biblio_level_holds, 'No holds on the linked record, nothing is stranded' );
+
+    # An item level hold only
+    my $item_level_hold = $builder->build_object(
+        {
+            class => 'Koha::Holds',
+            value => {
+                biblionumber => $linked_biblio->biblionumber, itemnumber => $item->itemnumber,
+                found        => undef
+            }
+        }
+    );
+    ok( !$link->strands_biblio_level_holds, 'An item level hold is not a biblio level hold' );
+    $item_level_hold->delete;
+
+    $builder->build_object(
+        {
+            class => 'Koha::Holds',
+            value => { biblionumber => $linked_biblio->biblionumber, itemnumber => undef, found => undef }
+        }
+    );
+    ok( $link->strands_biblio_level_holds, 'The link is the only item of a record with a biblio level hold' );
+
+    # The record has an item of its own
+    my $own_item = $builder->build_sample_item( { biblionumber => $linked_biblio->biblionumber } );
+    ok( !$link->strands_biblio_level_holds, 'An item of its own can fill the hold' );
+    $own_item->delete;
+
+    # Another item is linked to the record
+    my $other_item = $builder->build_sample_item( { biblionumber => $native_biblio->biblionumber } );
+    Koha::Item::BiblioLink->new(
+        {
+            itemnumber   => $other_item->itemnumber,
+            biblionumber => $linked_biblio->biblionumber,
+            link_type    => 'binding',
+        }
+    )->store( { skip_record_index => 1 } );
+    ok( !$link->strands_biblio_level_holds, 'Another linked item can fill the hold' );
 
     $schema->storage->txn_rollback;
 };
