@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 74;
+use Test::More tests => 75;
 use Test::NoWarnings;
 use Test::MockModule;
 use Test::Warn;

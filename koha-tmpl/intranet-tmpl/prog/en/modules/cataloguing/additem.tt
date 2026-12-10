@@ -39,9 +39,8 @@
         $(document).ready(function () {
             $(".bound-with-unlink").on("click", function (e) {
                 e.preventDefault();
-                const link_id = $(this).data("link-id");
+                const url = $(this).data("url");
                 if (!confirm(_("Are you sure you want to remove the bound-with link between this item and this record?"))) return;
-                const url = "/api/v1/biblios/[% biblio.biblionumber | html %]/item_biblio_links/" + link_id;
                 $.ajax({ url: url, method: "DELETE" })
                     .done(function () {
                         window.location.reload();
@@ -173,7 +172,11 @@
                                                             ></li
                                                         >
                                                         [% IF CAN_user_editcatalogue_manage_item_biblio_links %]
-                                                            <li><a class="dropdown-item bound-with-unlink" data-link-id="[% item.bound_with_link_id | html %]" href="#">Remove bound-with link</a></li>
+                                                            <li
+                                                                ><a class="dropdown-item bound-with-unlink" data-url="/api/v1/biblios/[% biblio.biblionumber | uri %]/item_biblio_links/[% item.bound_with_link_id | uri %]" href="#"
+                                                                    >Remove bound-with link</a
+                                                                ></li
+                                                            >
                                                         [% END %]
                                                     [% ELSE %]
                                                         [%# Host item %]
