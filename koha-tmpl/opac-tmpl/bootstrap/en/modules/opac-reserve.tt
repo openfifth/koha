@@ -500,8 +500,12 @@
                                                                         [% itemLoo.itemcallnumber | html %]
                                                                         [% IF itemLoo.bound_with %]
                                                                             <span class="bound_with_note">
-                                                                                Bound-with item &mdash; the item record lives on
-                                                                                <a href="/cgi-bin/koha/opac-detail.pl?biblionumber=[% itemLoo.hostbiblionumber | uri %]">[% itemLoo.hosttitle | html %]</a>
+                                                                                [% IF itemLoo.bound_with_host_hidden %]
+                                                                                    Bound-with item
+                                                                                [% ELSE %]
+                                                                                    Bound-with item &mdash; the item record lives on
+                                                                                    <a href="/cgi-bin/koha/opac-detail.pl?biblionumber=[% itemLoo.hostbiblionumber | uri %]">[% itemLoo.hosttitle | html %]</a>
+                                                                                [% END %]
                                                                             </span>
                                                                         [% END %]
                                                                     </td>

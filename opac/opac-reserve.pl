@@ -395,6 +395,17 @@ my $pickup_locations   = Koha::Libraries->search( { pickup_location => 1 } );
 $template->param( 'item_level_itypes' => $itemLevelTypes );
 
 my $patron_unblessed = $patron->unblessed;
+
+# The title of a record that the OPAC hides is not shown for a bound-with item
+my $hidden_items_rules =
+    $patron->category->override_hidden_items ? undef : C4::Context->yaml_preference('OpacHiddenItems');
+my $is_visible_in_opac = sub {
+    my ($other_biblio) = @_;
+    return 0 if C4::Context->is_opac_suppressed && $other_biblio->opac_suppressed;
+    return 0 if $hidden_items_rules             && $other_biblio->hidden_in_opac( { rules => $hidden_items_rules } );
+    return 1;
+};
+
 foreach my $biblioNum (@biblionumbers) {
 
     # Init the bib item with the choices for branch pickup
@@ -485,6 +496,8 @@ foreach my $biblioNum (@biblionumbers) {
                     link_type    => 'binding',
                 }
                 )->count;
+            $item_info->{bound_with_host_hidden} = 1
+                if $item_info->{bound_with} && !$is_visible_in_opac->( $item->biblio );
         }
 
         my $branch = Koha::Policy::Holds->holds_control_library( $item, $patron );

@@ -516,6 +516,19 @@ if ( C4::Context->preference('EnableBoundWithItems') ) {
         map { $_->itemnumber => 1 } $biblio->item_biblio_links->search( { link_type => 'binding' } )->as_list;
 }
 
+# A record that the OPAC hides is not shown as bound with this one. These are
+# the checks done for this record (redirect_if_opac_suppressed, hidden_in_opac)
+my $hidden_items_rules =
+    ( $patron && $patron->category->override_hidden_items )
+    ? undef
+    : C4::Context->yaml_preference('OpacHiddenItems');
+my $is_visible_in_opac = sub {
+    my ($other_biblio) = @_;
+    return 0 if C4::Context->is_opac_suppressed && $other_biblio->opac_suppressed;
+    return 0 if $hidden_items_rules             && $other_biblio->hidden_in_opac( { rules => $hidden_items_rules } );
+    return 1;
+};
+
 my $dat      = &GetBiblioData($biblionumber);
 my $HideMARC = $record_processor->filters->[0]->should_hide_marc(
     {
@@ -771,8 +784,9 @@ if ( not $viewallitems and $items->count > $max_items_to_display ) {
             if ( @binding_biblios or $bound_with_itemnumbers{ $item->itemnumber } ) {
                 my @peer_biblios = grep { $_->biblionumber != $biblionumber } @binding_biblios;
                 unshift @peer_biblios, $item->biblio if $item->biblionumber != $biblionumber;
+                @peer_biblios                    = grep { $is_visible_in_opac->($_) } @peer_biblios;
                 $item_info->{bound_with_biblios} = \@peer_biblios;
-                $itemfields{bound_with} = 1 if @peer_biblios;
+                $itemfields{bound_with}          = 1 if @peer_biblios;
             }
         }
 
