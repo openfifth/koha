@@ -24,7 +24,6 @@ use C4::Context;
 use Koha::AuthorisedValues;
 use Koha::Biblios;
 use Koha::Item::BiblioLink;
-use Koha::Item::BiblioLinks;
 
 use Scalar::Util qw(blessed);
 use Try::Tiny;
@@ -159,12 +158,13 @@ the linked record, unless the I<force> query parameter is passed.
 sub delete {
     my $c = shift->openapi->valid_input or return;
 
-    my $link = Koha::Item::BiblioLinks->find(
-        {
-            id           => $c->param('item_biblio_link_id'),
-            biblionumber => $c->param('biblio_id'),
-        }
-    );
+    my $biblio = Koha::Biblios->find( $c->param('biblio_id') );
+
+    return $c->render_resource_not_found("Bibliographic record")
+        unless $biblio;
+
+    # Only the links of this record, a link of another record is not found
+    my $link = $biblio->item_biblio_links->find( $c->param('item_biblio_link_id') );
 
     return $c->render_resource_not_found("Item biblio link")
         unless $link;

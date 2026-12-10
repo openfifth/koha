@@ -211,7 +211,7 @@ subtest 'add() tests' => sub {
 
 subtest 'delete() tests' => sub {
 
-    plan tests => 13;
+    plan tests => 18;
 
     $schema->storage->txn_begin;
 
@@ -254,6 +254,19 @@ subtest 'delete() tests' => sub {
     # Unknown link
     my $non_existent_id = $link_id + 1000;
     $t->delete_ok("//$auth_userid:$password@/api/v1/biblios/$biblio_id/item_biblio_links/$non_existent_id")
+        ->status_is(404);
+
+    # A link of another record
+    my $other_biblio_id = $native_biblio->biblionumber;
+    $t->delete_ok("//$auth_userid:$password@/api/v1/biblios/$other_biblio_id/item_biblio_links/$link_id")
+        ->status_is( 404, 'A link cannot be removed through the URL of another record' );
+    ok( Koha::Item::BiblioLinks->find($link_id), 'The link of the other record is kept' );
+
+    # Unknown record
+    my $deleted_biblio    = $builder->build_sample_biblio();
+    my $deleted_biblio_id = $deleted_biblio->biblionumber;
+    $deleted_biblio->delete;
+    $t->delete_ok("//$auth_userid:$password@/api/v1/biblios/$deleted_biblio_id/item_biblio_links/$link_id")
         ->status_is(404);
 
     # Holds guard
