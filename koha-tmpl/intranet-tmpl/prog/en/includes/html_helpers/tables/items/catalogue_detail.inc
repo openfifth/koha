@@ -800,7 +800,10 @@
                     orderable: true,
                     render: function (data, type, row, meta) {
                         if (row.external_id != null) {
-                            return '<a href="/cgi-bin/koha/catalogue/moredetail.pl?biblionumber=%s&itemnumber=%s#item%s">%s</a>'.format(row.biblio_id, row.item_id, row.item_id, row.external_id);
+                            // An item linked to this record (e.g. bound with it) opens its details on this record
+                            const linked_here = (row.biblio_links || []).some(l => l.biblio_id == biblionumber);
+                            const record_id = linked_here ? biblionumber : row.biblio_id;
+                            return '<a href="/cgi-bin/koha/catalogue/moredetail.pl?biblionumber=%s&itemnumber=%s#item%s">%s</a>'.format(record_id, row.item_id, row.item_id, row.external_id);
                         }
                         return "";
                     },

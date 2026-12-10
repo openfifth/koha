@@ -98,7 +98,7 @@ Cataloging:
               choices:
                    1: Enable
                    0: "Don't enable"
-            - the bound-with feature to allow linking one item to multiple bibliographic records. Note that a full search engine reindex is required after enabling this feature and creating links, so that availability appears on all linked records.
+            - the bound-with feature to allow linking one item to multiple bibliographic records. Each new or removed link updates the search index of the linked record. If you change this preference while links exist, run a full search engine reindex so that the availability shown on the linked records is correct.
         -
             - Use the item type of the
             - pref: item-level_itypes

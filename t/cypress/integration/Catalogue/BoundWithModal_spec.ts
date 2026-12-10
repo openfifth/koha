@@ -137,6 +137,31 @@ describe("Bound-with modal", () => {
         cy.focused().should("have.class", "bound-with-manage");
     });
 
+    it("links the barcode to the item details of the record being viewed", function () {
+        const homeId = this.home.biblio.biblio_id;
+        const boundId = this.bound.biblio.biblio_id;
+        const barcodeLink = `#holdings_table a[href*="moredetail.pl"]`;
+
+        cy.intercept("GET", "/api/v1/biblios/*/items*").as("getItems");
+        visitRecord(homeId);
+        cy.wait("@getItems");
+        cy.get(barcodeLink)
+            .should("have.attr", "href")
+            .and("contain", `biblionumber=${homeId}&`);
+
+        // On the bound record, the item details show the record that holds it
+        visitRecord(boundId);
+        cy.wait("@getItems");
+        cy.get(barcodeLink)
+            .should("have.attr", "href")
+            .and("contain", `biblionumber=${boundId}&`);
+        cy.get(barcodeLink).click();
+        cy.get(".bound_with_native")
+            .should("contain", "Item record lives on:")
+            .find(`a[href$="biblionumber=${homeId}"]`)
+            .should("exist");
+    });
+
     it("shows the holds warning and removes the link with force", function () {
         cy.intercept("DELETE", "/api/v1/biblios/*/item_biblio_links/*", req => {
             if (req.url.includes("force=1")) {
