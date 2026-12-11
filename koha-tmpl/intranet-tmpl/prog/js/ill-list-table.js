@@ -710,6 +710,10 @@ $(document).ready(function () {
                         "</option>"
                 );
             });
+        if (isMultipleSelectInitialized($("#illfilter_status"))) {
+            $("#illfilter_status").multipleSelect("refresh");
+            return;
+        }
         $("select#illfilter_status").multipleSelect({
             placeholder: __("Please select ..."),
             selectAllText: __("Select all"),
