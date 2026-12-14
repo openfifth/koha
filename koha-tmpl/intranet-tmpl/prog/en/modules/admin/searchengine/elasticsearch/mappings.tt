@@ -684,8 +684,6 @@
                 boost.id +
                 '" data-search-field-id="' +
                 boost.search_field_id +
-                '" data-value="' +
-                $("<div>").text(boost.value).html() +
                 '">' +
                 "<td></td><td></td><td></td>" +
                 '<td><button type="button" class="btn btn-default btn-xs delete-value-boost" data-id="' +
@@ -740,9 +738,14 @@
                     }
 
                     var boost = json.boost;
-                    $('#value_boosts_table tbody tr[data-search-field-id="' + boost.search_field_id + '"][data-value="' + $("<div>").text(boost.value).html() + '"]').remove();
+                    $('#value_boosts_table tbody tr[data-search-field-id="' + boost.search_field_id + '"]')
+                        .filter(function () {
+                            return $(this).attr("data-value") === boost.value;
+                        })
+                        .remove();
 
                     var $row = $(value_boost_row_html(boost));
+                    $row.attr("data-value", boost.value);
                     $row.find("td")
                         .eq(0)
                         .text(boost.field_label + " (" + boost.field_name + ")");
