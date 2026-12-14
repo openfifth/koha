@@ -17,6 +17,8 @@ package Koha::SearchFieldValueBoost;
 
 use Modern::Perl;
 
+use C4::Log qw( logaction );
+
 use Koha::Database;
 use Koha::SearchField;
 
@@ -31,6 +33,54 @@ Koha::SearchFieldValueBoost - Koha SearchFieldValueBoost Object class
 =head2 Class Methods
 
 =cut
+
+=head3 store
+
+    $boost->store;
+    $boost->store( { skip_log => 1 } );
+
+Stores the value boost. Creations and modifications are recorded in the action logs
+under the SEARCHENGINE module, unless I<skip_log> is passed.
+
+=cut
+
+sub store {
+    my ( $self, $params ) = @_;
+
+    my $log      = !$params->{skip_log};
+    my $is_new   = !$self->in_storage;
+    my $original = $log && !$is_new ? $self->get_from_storage : undef;
+
+    $self->SUPER::store;
+
+    if ( $log && $is_new ) {
+        logaction( 'SEARCHENGINE', 'CREATE', $self->id, $self, undef, $self );
+    } elsif ($log) {
+        logaction( 'SEARCHENGINE', 'MODIFY', $self->id, $self, undef, $original );
+    }
+
+    return $self;
+}
+
+=head3 delete
+
+    $boost->delete;
+
+Deletes the value boost and records the deletion in the action logs under the
+SEARCHENGINE module.
+
+=cut
+
+sub delete {
+    my ($self) = @_;
+
+    my $id     = $self->id;
+    my $result = $self->SUPER::delete;
+
+    logaction( 'SEARCHENGINE', 'DELETE', $id, $self, undef, $self );
+
+    return $result;
+}
 
 =head3 search_field
 

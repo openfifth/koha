@@ -18,8 +18,9 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 4;
+use Test::More tests => 5;
 
+use Koha::ActionLogs;
 use Koha::Database;
 use Koha::SearchFields;
 use Koha::SearchFieldValueBoost;
@@ -101,6 +102,41 @@ subtest 'existing_boosts_by_search_field_name() and restore_from_existing_boosts
     is(
         Koha::SearchFieldValueBoosts->find( { search_field_id => $new_field_2->id, value => 'DVD' } )->weight + 0,
         3, 'The boost on the second field survives against its new id'
+    );
+};
+
+subtest 'action logs tests' => sub {
+
+    plan tests => 7;
+
+    my $search_field = $builder->build_object( { class => 'Koha::SearchFields' } );
+    my $boost =
+        Koha::SearchFieldValueBoost->new( { search_field_id => $search_field->id, value => 'MU', weight => 2.0 } )
+        ->store;
+    my $boost_id = $boost->id;
+
+    my $logs = Koha::ActionLogs->search( { module => 'SEARCHENGINE', object => $boost_id } );
+
+    my $create_log = $logs->search( { action => 'CREATE' } )->next;
+    ok( $create_log,       'Creating a value boost is logged' );
+    ok( $create_log->diff, 'The creation log has a diff' );
+
+    $boost->weight(3.0)->store;
+    my $modify_log = $logs->search( { action => 'MODIFY' } )->next;
+    ok( $modify_log, 'Modifying a value boost is logged' );
+    like( $modify_log->diff, qr/weight/, 'The modification log diff includes the weight' );
+
+    $boost->delete;
+    my $delete_log = $logs->search( { action => 'DELETE' } )->next;
+    ok( $delete_log,       'Deleting a value boost is logged' );
+    ok( $delete_log->diff, 'The deletion log has a diff' );
+
+    my $field_name = $search_field->name;
+    my $logs_count = Koha::ActionLogs->search( { module => 'SEARCHENGINE' } )->count;
+    Koha::SearchFieldValueBoosts->restore_from_existing_boosts( { $field_name => { BK => 0.5 } } );
+    is(
+        Koha::ActionLogs->search( { module => 'SEARCHENGINE' } )->count,
+        $logs_count, 'Restoring boosts after a mappings save is not logged'
     );
 };
 

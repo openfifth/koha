@@ -71,7 +71,8 @@ sub restore_from_existing_boosts {
         next unless $search_field;
         while ( my ( $value, $weight ) = each %{ $existing_boosts->{$field_name} } ) {
             Koha::SearchFieldValueBoost->new(
-                { search_field_id => $search_field->id, value => $value, weight => $weight } )->store;
+                { search_field_id => $search_field->id, value => $value, weight => $weight } )
+                ->store( { skip_log => 1 } );
         }
     }
 }
