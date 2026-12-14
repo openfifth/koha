@@ -666,9 +666,9 @@
                 $("#item + span").replaceWith(item);
                 var accountline = button.data('accountline');
                 $('#refundline').val(accountline);
-                var paid = button.data('refundable') || 0;
+                var paid = Number( button.attr('data-refundable') ) || 0;
                 $("#paid + span").text(paid.format_price());
-                $("#returned").attr({ "value": paid.format_price(), "max": paid.format_price(), "min": 0 });
+                $("#returned").attr({ "value": paid.format_price(), "max": paid, "min": 0 });
                 var member = button.data('member');
                 if ( member === '' ) {
                     $("#refund_type option[value='AC']").remove();
