@@ -169,6 +169,11 @@
                             <span class="label">&nbsp;</span>
                             <div class="dialog alert">[% t("Not all items on this invoice have been checked in yet. The invoice remains open.") | html %]</div>
                         </li>
+                    [% ELSIF check_close_result == 'error' %]
+                        <li>
+                            <span class="label">&nbsp;</span>
+                            <div class="dialog alert">[% t("An error occurred while checking this invoice. It has not been closed - see the logs for details.") | html %]</div>
+                        </li>
                     [% END %]
                 [% END %]
             </ol>

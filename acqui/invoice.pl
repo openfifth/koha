@@ -36,6 +36,9 @@ use C4::Acquisition
 use C4::Budgets qw( GetBudgetHierarchy GetBudget CanUserUseBudget );
 use JSON        qw( encode_json );
 use C4::Log     qw(logaction);
+use Try::Tiny;
+
+use Koha::Logger;
 
 use Koha::Acquisition::Booksellers;
 use Koha::Acquisition::Currencies;
@@ -251,8 +254,14 @@ if ( $op && $op eq 'cud-close' ) {
     if ($invoiceid) {
         my $invoice = Koha::Acquisition::Invoices->find($invoiceid);
         if ($invoice) {
-            my $closed = $invoice->check_and_close;
-            $template->param( check_close_result => $closed ? 'closed' : 'not_ready' );
+            my $result;
+            try {
+                $result = $invoice->check_and_close ? 'closed' : 'not_ready';
+            } catch {
+                $result = 'error';
+                Koha::Logger->get->warn( sprintf( "Error closing invoice %s: %s", $invoice->invoiceid, $_ ) );
+            };
+            $template->param( check_close_result => $result );
         }
     }
 }

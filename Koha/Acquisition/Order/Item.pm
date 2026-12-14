@@ -21,6 +21,7 @@ use Try::Tiny;
 
 use C4::Context;
 use Koha::Acquisition::Order;
+use Koha::Logger;
 
 use base qw(Koha::Object);
 
@@ -51,9 +52,10 @@ sub order {
 
     $order_item->record_physical_receipt;
 
-Called on circulation check-in. Stamps C<received> with the current datetime if
-not already set (first check-in only), then attempts to auto-close the associated
-invoice if the C<AutoCloseInvoicesOnCheckin> system preference is enabled.
+Called on circulation check-in. Does nothing unless the C<AutoCloseInvoicesOnCheckin>
+system preference is enabled. When enabled, stamps C<received> with the current
+datetime if not already set (first check-in only), then attempts to auto-close
+the associated invoice.
 
 Only meaningful when the basket's effective item-creation policy is C<ordering>
 (i.e. items exist in C<aqorders_items> before physical receipt). For C<receiving>
@@ -69,6 +71,8 @@ aborts a check-in.
 sub record_physical_receipt {
     my ($self) = @_;
 
+    return unless C4::Context->preference('AutoCloseInvoicesOnCheckin');
+
     my $order = $self->order;
     return unless $order && $order->orderstatus ne 'cancelled';
 
@@ -79,9 +83,10 @@ sub record_physical_receipt {
 
     try {
         $self->update( { received => \'NOW()' } ) unless $self->received;
-        $invoice->check_and_close if C4::Context->preference('AutoCloseInvoicesOnCheckin');
+        $invoice->check_and_close;
     } catch {
-        warn sprintf( "Failed to record physical receipt for item %s: %s", $self->itemnumber, $_ );
+        Koha::Logger->get->warn(
+            sprintf( "Failed to record physical receipt for item %s: %s", $self->itemnumber, $_ ) );
     };
 }
 

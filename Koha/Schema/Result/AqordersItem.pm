@@ -110,7 +110,20 @@ __PACKAGE__->belongs_to(
 # Created by DBIx::Class::Schema::Loader v0.07051 @ 2026-03-03 08:17:54
 # DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:5qahHUjyROwLiMKhacnyqw
 
-sub koha_object_class  { 'Koha::Acquisition::Order::Item' }
+=head2 koha_object_class
+
+Missing POD for koha_object_class.
+
+=cut
+
+sub koha_object_class { 'Koha::Acquisition::Order::Item' }
+
+=head2 koha_objects_class
+
+Missing POD for koha_objects_class.
+
+=cut
+
 sub koha_objects_class { 'Koha::Acquisition::Order::Items' }
 
 1;

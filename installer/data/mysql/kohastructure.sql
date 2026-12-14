@@ -707,6 +707,8 @@ CREATE TABLE `aqinvoices` (
   KEY `edifact_msg_fk` (`message_id`),
   KEY `aqinvoices_fk_shipmentcost_budgetid` (`shipmentcost_budgetid`),
   KEY `idx_invoicenumber_booksellerid` (`invoicenumber`(100), `booksellerid`),
+  KEY `idx_aqinvoices_closedate` (`closedate`),
+  KEY `idx_aqinvoices_shipmentdate` (`shipmentdate`),
   CONSTRAINT `aqinvoices_fk_aqbooksellerid` FOREIGN KEY (`booksellerid`) REFERENCES `aqbooksellers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `aqinvoices_fk_shipmentcost_budgetid` FOREIGN KEY (`shipmentcost_budgetid`) REFERENCES `aqbudgets` (`budget_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `edifact_msg_fk` FOREIGN KEY (`message_id`) REFERENCES `edifact_messages` (`id`) ON DELETE SET NULL
@@ -843,6 +845,7 @@ CREATE TABLE `aqorders_items` (
   `received` datetime DEFAULT NULL COMMENT 'Datetime the item was first physically received via circulation check-in',
   PRIMARY KEY (`itemnumber`),
   KEY `ordernumber` (`ordernumber`),
+  KEY `idx_aqorders_items_received` (`received`),
   CONSTRAINT `aqorders_items_ibfk_1` FOREIGN KEY (`ordernumber`) REFERENCES `aqorders` (`ordernumber`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

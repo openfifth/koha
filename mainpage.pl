@@ -36,6 +36,7 @@ use Koha::Quotes;
 use Koha::Suggestions;
 use Koha::Acquisition::Invoices;
 use Koha::BackgroundJobs;
+use Koha::Caches;
 use Koha::CurbsidePickups;
 use Koha::Tickets;
 
@@ -169,18 +170,28 @@ if (   $flags
 {
     my $threshold = C4::Context->preference('AutoCloseInvoiceAlertDays');
 
-    my $overdue_invoice_count = Koha::Acquisition::Invoices->search(
-        {
-            'me.closedate'            => undef,
-            'aqorders.orderstatus'    => { '!=' => 'cancelled' },
-            'aqorders_items.received' => undef,
-            'me.shipmentdate'         => { '<' => \[ 'DATE_SUB(NOW(), INTERVAL ? DAY)', $threshold ] },
-        },
-        {
-            join     => { aqorders => 'aqorders_items' },
-            distinct => 1,
-        }
-    )->count;
+    # This count is expensive on installations with a large acquisitions history, so it's
+    # cached and only recomputed once per day rather than on every mainpage hit.
+    my $cache     = Koha::Caches->get_instance;
+    my $cache_key = "overdue_invoice_count_$threshold";
+
+    my $overdue_invoice_count = $cache->get_from_cache($cache_key);
+    unless ( defined $overdue_invoice_count ) {
+        $overdue_invoice_count = Koha::Acquisition::Invoices->search(
+            {
+                'me.closedate'            => undef,
+                'aqorders.orderstatus'    => { '!=' => 'cancelled' },
+                'aqorders_items.received' => undef,
+                'me.shipmentdate'         => { '<' => \[ 'DATE_SUB(NOW(), INTERVAL ? DAY)', $threshold ] },
+            },
+            {
+                join     => { aqorders => 'aqorders_items' },
+                distinct => 1,
+            }
+        )->count;
+
+        $cache->set_in_cache( $cache_key, $overdue_invoice_count, { expiry => 86400 } );
+    }
 
     $template->param( overdue_invoice_count => $overdue_invoice_count )
         if $overdue_invoice_count;

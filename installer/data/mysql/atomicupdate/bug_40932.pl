@@ -19,13 +19,28 @@ return {
             say_success( $out, "Added column 'aqorders_items.received'" );
         }
 
+        unless ( index_exists( 'aqorders_items', 'idx_aqorders_items_received' ) ) {
+            $dbh->do(q{ALTER TABLE aqorders_items ADD INDEX `idx_aqorders_items_received` (`received`)});
+            say_success( $out, "Added index 'idx_aqorders_items_received'" );
+        }
+
+        unless ( index_exists( 'aqinvoices', 'idx_aqinvoices_closedate' ) ) {
+            $dbh->do(q{ALTER TABLE aqinvoices ADD INDEX `idx_aqinvoices_closedate` (`closedate`)});
+            say_success( $out, "Added index 'idx_aqinvoices_closedate'" );
+        }
+
+        unless ( index_exists( 'aqinvoices', 'idx_aqinvoices_shipmentdate' ) ) {
+            $dbh->do(q{ALTER TABLE aqinvoices ADD INDEX `idx_aqinvoices_shipmentdate` (`shipmentdate`)});
+            say_success( $out, "Added index 'idx_aqinvoices_shipmentdate'" );
+        }
+
         $dbh->do(
             q{
             INSERT IGNORE INTO systempreferences (variable, value, options, explanation, type)
             VALUES
             ('AutoCloseInvoicesOnCheckin', '0', NULL,
              'Automatically close acquisitions invoices when all their items have been physically checked in at circulation', 'YesNo'),
-            ('AutoCloseInvoiceAlertDays', '14', NULL,
+            ('AutoCloseInvoiceAlertDays', '0', NULL,
              'Show staff alert for open invoices with outstanding items older than this many days. 0 = disabled.', 'Integer')
         }
         );

@@ -33,46 +33,16 @@
 
     <p>[% t("This tool checks all open invoices and closes any where every item has been physically received (checked in at circulation). Items on cancelled order lines are excluded from the check.") | html %]</p>
 
-    [% IF ran %]
-        [% SET closed_count = 0 %]
-        [% FOREACH r IN results %][% IF r.closed %][% SET closed_count = closed_count + 1 %][% END %][% END %]
-
-        [% IF closed_count %]
-            <div class="dialog message"> [% tn("[_1] invoice closed successfully.", "[_1] invoices closed successfully.", closed_count, closed_count) | html %] </div>
-        [% ELSE %]
-            <div class="dialog alert"> [% t("No invoices were closed. Either all open invoices still have outstanding items, or there are no open invoices with items.") | html %] </div>
-        [% END %]
-
-        [% IF results.size %]
-            <table class="table table-bordered table-striped">
-                <thead>
-                    <tr>
-                        <th>[% t("Invoice ID") | html %]</th>
-                        <th>[% t("Invoice number") | html %]</th>
-                        <th>[% t("Result") | html %]</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    [% FOREACH r IN results %]
-                        <tr>
-                            <td>
-                                <a href="/cgi-bin/koha/acqui/invoice.pl?invoiceid=[% r.invoiceid | uri %]"> [% r.invoiceid | html %] </a>
-                            </td>
-                            <td>[% r.invoicenumber | html %]</td>
-                            <td>
-                                [% IF r.closed %]
-                                    <span class="text-success">[% t("Closed") | html %]</span>
-                                [% ELSE %]
-                                    <span class="text-muted">[% t("Still open (items outstanding)") | html %]</span>
-                                [% END %]
-                            </td>
-                        </tr>
-                    [% END %]
-                </tbody>
-            </table>
-        [% END %]
-
-        <p><a href="/cgi-bin/koha/acqui/close-completed-invoices.pl" class="btn btn-default">[% t("Run again") | html %]</a></p>
+    [% IF op == 'enqueued' %]
+        <div class="dialog message">
+            <h1>[% t("The job has been enqueued!") | html %]</h1>
+            <p>[% t("It will be processed as soon as possible.") | html %]</p>
+            <p>
+                <a href="/cgi-bin/koha/admin/background_jobs.pl?op=view&id=[% job_id | uri %]">[% t("View detail of the enqueued job") | html %]</a>
+                |
+                <a href="/cgi-bin/koha/acqui/close-completed-invoices.pl">[% t("Run again") | html %]</a>
+            </p>
+        </div>
     [% ELSE %]
         <form method="post" action="/cgi-bin/koha/acqui/close-completed-invoices.pl">
             [% INCLUDE 'csrf-token.inc' %]

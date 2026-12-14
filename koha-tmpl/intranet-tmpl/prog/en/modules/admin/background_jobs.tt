@@ -230,6 +230,10 @@
                 '_id': 'file_transport_test',
                 '_str': _("File transport connection test")
             },
+            {
+                '_id': 'close_completed_invoices',
+                '_str': _("Close completed invoices").escapeHtml()
+            },
             [% FOR job_type IN plugin_job_types %]
             {
                 '_id': '[% job_type.id | html %]',

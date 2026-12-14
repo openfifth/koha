@@ -17,7 +17,8 @@
 
 use Modern::Perl;
 
-use Test::More tests => 10;
+use Test::More tests => 13;
+use Test::MockModule;
 use Test::NoWarnings;
 
 use C4::Circulation qw( AddIssue AddReturn );
@@ -218,10 +219,14 @@ subtest 'record_physical_receipt stamps received and auto-closes' => sub {
 
     my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
 
+    # create_items must be explicitly undef (not left to TestBuilder's random enum value) so that
+    # effective_create_items falls through to the AcqCreateItem syspref mocked above.
+    my $basket =
+        $builder->build_object( { class => 'Koha::Acquisition::Baskets', value => { create_items => undef } } );
     my $order = $builder->build(
         {
             source => 'Aqorder',
-            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete' },
+            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete', basketno => $basket->basketno },
         }
     );
     $builder->build(
@@ -260,7 +265,7 @@ subtest 'record_physical_receipt stamps received and auto-closes' => sub {
     $schema->storage->txn_rollback;
 };
 
-subtest 'AutoCloseInvoicesOnCheckin disabled: no auto-close' => sub {
+subtest 'AutoCloseInvoicesOnCheckin disabled: fully no-op' => sub {
     plan tests => 2;
 
     $schema->storage->txn_begin;
@@ -301,11 +306,10 @@ subtest 'AutoCloseInvoicesOnCheckin disabled: no auto-close' => sub {
 
     AddReturn( $item->barcode, $library->branchcode );
 
-    # received should still be stamped (that always happens)
+    # Nothing should happen at all: the AddReturn hook is gated behind the preference
     my $order_item = Koha::Acquisition::Order::Items->find( { itemnumber => $item->itemnumber } );
-    ok( $order_item->received, 'received is stamped regardless of preference' );
+    ok( !$order_item->received, 'received is NOT stamped when AutoCloseInvoicesOnCheckin is off' );
 
-    # Invoice should NOT be closed
     $invoice->discard_changes;
     ok( !$invoice->closedate, 'Invoice not auto-closed when AutoCloseInvoicesOnCheckin is off' );
 
@@ -316,6 +320,8 @@ subtest 'record_physical_receipt: item not in aqorders_items is a no-op' => sub 
     plan tests => 2;
 
     $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
 
     my $library = $builder->build_object( { class => 'Koha::Libraries' } );
     my $patron  = $builder->build_object(
@@ -360,21 +366,17 @@ subtest 'AcqCreateItem=receiving: record_physical_receipt is a no-op' => sub {
 
     my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
 
-    my $basket = $builder->build(
-        {
-            source => 'Aqbasket',
-            value  => { create_items => undef },
-        }
-    );
-
+    # create_items must be explicitly undef (not left to TestBuilder's random enum value) so that
+    # effective_create_items falls through to the AcqCreateItem syspref mocked above.
+    my $basket =
+        $builder->build_object( { class => 'Koha::Acquisition::Baskets', value => { create_items => undef } } );
     my $order = $builder->build(
         {
             source => 'Aqorder',
-            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete', basketno => $basket->{basketno} },
+            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete', basketno => $basket->basketno },
         }
     );
 
-    # Basket has create_items=NULL, so effective_create_items falls back to AcqCreateItem syspref ('receiving')
     $builder->build(
         {
             source => 'AqordersItem',
@@ -402,6 +404,8 @@ subtest 'record_physical_receipt: cancelled order does not stamp received' => su
 
     $schema->storage->txn_begin;
 
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
     my $library = $builder->build_object( { class => 'Koha::Libraries' } );
     my $patron  = $builder->build_object(
         {
@@ -414,8 +418,7 @@ subtest 'record_physical_receipt: cancelled order does not stamp received' => su
     t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
     AddIssue( $patron, $item->barcode );
 
-    my $invoice = $builder->build_object(
-        { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
     my $cancelled_order = $builder->build(
         {
             source => 'Aqorder',
@@ -440,6 +443,166 @@ subtest 'record_physical_receipt: cancelled order does not stamp received' => su
 
     $invoice->discard_changes;
     ok( !$invoice->closedate, 'Cancelled order: invoice not auto-closed' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'record_physical_receipt: order with no invoice is a no-op' => sub {
+    plan tests => 1;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    my $patron  = $builder->build_object(
+        {
+            class => 'Koha::Patrons',
+            value => { branchcode => $library->branchcode },
+        }
+    );
+    my $item = $builder->build_sample_item( { library => $library->branchcode } );
+
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+    AddIssue( $patron, $item->barcode );
+
+    # Order exists but is not linked to any invoice
+    my $basket =
+        $builder->build_object( { class => 'Koha::Acquisition::Baskets', value => { create_items => undef } } );
+    my $order = $builder->build(
+        {
+            source => 'Aqorder',
+            value  => { invoiceid => undef, orderstatus => 'complete', basketno => $basket->basketno },
+        }
+    );
+    $builder->build(
+        {
+            source => 'AqordersItem',
+            value  => {
+                ordernumber => $order->{ordernumber},
+                itemnumber  => $item->itemnumber,
+                received    => undef,
+            },
+        }
+    );
+
+    my ($doreturn) = AddReturn( $item->barcode, $library->branchcode );
+    ok( $doreturn, 'AddReturn succeeds for an order with no linked invoice' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'record_physical_receipt: exception during update does not abort check-in' => sub {
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    my $patron  = $builder->build_object(
+        {
+            class => 'Koha::Patrons',
+            value => { branchcode => $library->branchcode },
+        }
+    );
+    my $item = $builder->build_sample_item( { library => $library->branchcode } );
+
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+    AddIssue( $patron, $item->barcode );
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+    my $basket =
+        $builder->build_object( { class => 'Koha::Acquisition::Baskets', value => { create_items => undef } } );
+    my $order = $builder->build(
+        {
+            source => 'Aqorder',
+            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete', basketno => $basket->basketno },
+        }
+    );
+    $builder->build(
+        {
+            source => 'AqordersItem',
+            value  => {
+                ordernumber => $order->{ordernumber},
+                itemnumber  => $item->itemnumber,
+                received    => undef,
+            },
+        }
+    );
+
+    my $module = Test::MockModule->new('Koha::Acquisition::Order::Item');
+    $module->mock( 'update', sub { die "Simulated DB failure\n"; } );
+
+    my ($doreturn) = AddReturn( $item->barcode, $library->branchcode );
+    ok( $doreturn, 'AddReturn still succeeds even though record_physical_receipt failed internally' );
+
+    $module->unmock('update');
+
+    my $order_item = Koha::Acquisition::Order::Items->find( { itemnumber => $item->itemnumber } );
+    ok( !$order_item->received, 'received was not stamped because the update failed' );
+
+    $invoice->discard_changes;
+    ok( !$invoice->closedate, 'Invoice was not closed because the failure happened before check_and_close ran' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'check_and_close: aggregates across multiple active orders' => sub {
+    plan tests => 4;
+
+    $schema->storage->txn_begin;
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+
+    my $order_a = $builder->build(
+        {
+            source => 'Aqorder',
+            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete' },
+        }
+    );
+    my $order_b = $builder->build(
+        {
+            source => 'Aqorder',
+            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete' },
+        }
+    );
+
+    my $item_a1 = $builder->build_sample_item;
+    my $item_a2 = $builder->build_sample_item;
+    my $item_b1 = $builder->build_sample_item;
+
+    $builder->build(
+        {
+            source => 'AqordersItem',
+            value  => { ordernumber => $order_a->{ordernumber}, itemnumber => $item_a1->itemnumber, received => undef },
+        }
+    );
+    $builder->build(
+        {
+            source => 'AqordersItem',
+            value  => { ordernumber => $order_a->{ordernumber}, itemnumber => $item_a2->itemnumber, received => undef },
+        }
+    );
+    $builder->build(
+        {
+            source => 'AqordersItem',
+            value  => { ordernumber => $order_b->{ordernumber}, itemnumber => $item_b1->itemnumber, received => undef },
+        }
+    );
+
+    is( $invoice->check_and_close, 0, 'Invoice stays open: nothing received yet' );
+
+    Koha::Acquisition::Order::Items->find( { itemnumber => $item_a1->itemnumber } )->update( { received => \'NOW()' } );
+    is( $invoice->check_and_close, 0, 'Invoice stays open: order A still has an unreceived item' );
+
+    Koha::Acquisition::Order::Items->find( { itemnumber => $item_a2->itemnumber } )->update( { received => \'NOW()' } );
+    is( $invoice->check_and_close, 0, 'Invoice stays open: order B item still unreceived' );
+
+    Koha::Acquisition::Order::Items->find( { itemnumber => $item_b1->itemnumber } )->update( { received => \'NOW()' } );
+    is( $invoice->check_and_close, 1, 'Invoice closes once every item across both active orders is received' );
 
     $schema->storage->txn_rollback;
 };

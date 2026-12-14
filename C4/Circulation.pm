@@ -2858,7 +2858,7 @@ sub AddReturn {
     my $indexer = Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::BIBLIOS_INDEX } );
     $indexer->index_records( $item->biblionumber, "specialUpdate", "biblioserver" );
 
-    if ($doreturn) {
+    if ( $doreturn && C4::Context->preference('AutoCloseInvoicesOnCheckin') ) {
         my $order_item = Koha::Acquisition::Order::Items->find( { itemnumber => $item->itemnumber } );
         $order_item->record_physical_receipt if $order_item;
     }
