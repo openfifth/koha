@@ -132,6 +132,18 @@ subtest 'type disclaimers' => sub {
      av_category_code: YES_NO
    - code: two
      text: Question Two
+     av_category_code: YES_NO
+   - code: three
+     text: Question Three
+     interface: opac
+     av_category_code: YES_NO
+   - code: four
+     text: Question Four
+     interface: none
+     av_category_code: YES_NO
+   - code: five
+     text: Question Five
+     bypass: 1
      av_category_code: YES_NO"
     );
 
@@ -149,10 +161,10 @@ subtest 'type disclaimers' => sub {
         'get_type_disclaimers_ordered() returns empty list if no disclaimers have been filled'
     );
 
-    my @uncompleted = sort $request->get_uncompleted_type_disclaimers;
+    my @unfilled = sort $request->get_unfilled_type_disclaimers;
     is_deeply(
-        \@uncompleted, [ 'one', 'two' ],
-        'get_uncompleted_type_disclaimers returns all codes if no disclaimers have been filled'
+        \@unfilled, [ 'one', 'two' ],
+        'get_unfilled_type_disclaimers returns all codes if no disclaimers have been filled'
     );
 
     $builder->build_object(
@@ -174,8 +186,8 @@ subtest 'type disclaimers' => sub {
         'get_type_disclaimers_ordered() returns correct single disclaimer'
     );
 
-    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
-    is_deeply( \@uncompleted, ['one'], 'get_uncompleted_type_disclaimers excludes completed disclaimer code' );
+    @unfilled = sort $request->get_unfilled_type_disclaimers;
+    is_deeply( \@unfilled, ['one'], 'get_unfilled_type_disclaimers excludes completed disclaimer code' );
 
     $builder->build_object(
         {
@@ -200,8 +212,8 @@ subtest 'type disclaimers' => sub {
         'get_type_disclaimers_ordered() returns recognised disclaimers last'
     );
 
-    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
-    is_deeply( \@uncompleted, ['one'], 'get_uncompleted_type_disclaimers ignores unrecognised codes' );
+    @unfilled = sort $request->get_unfilled_type_disclaimers;
+    is_deeply( \@unfilled, ['one'], 'get_unfilled_type_disclaimers ignores unrecognised codes' );
 
     $builder->build_object(
         {
@@ -230,8 +242,8 @@ subtest 'type disclaimers' => sub {
         'get_type_disclaimers_ordered() returns recognised disclaimers last'
     );
 
-    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
-    is_deeply( \@uncompleted, [], 'get_uncompleted_type_disclaimers returns empty when all disclaimers completed' );
+    @unfilled = sort $request->get_unfilled_type_disclaimers;
+    is_deeply( \@unfilled, [], 'get_unfilled_type_disclaimers returns empty when all disclaimers completed' );
 
     t::lib::Mocks::mock_preference(
         'ILLModuleDisclaimerByType', "all:
@@ -259,8 +271,8 @@ subtest 'type disclaimers' => sub {
         'get_type_disclaimers_ordered() responds to system preference order'
     );
 
-    @uncompleted = sort $request->get_uncompleted_type_disclaimers;
-    is_deeply( \@uncompleted, [] );
+    @unfilled = sort $request->get_unfilled_type_disclaimers;
+    is_deeply( \@unfilled, [] );
 
     $schema->storage->txn_rollback;
 };

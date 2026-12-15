@@ -1385,16 +1385,16 @@ sub get_type_disclaimers_ordered {
     return @disclaimers;
 }
 
-=head3 get_uncompleted_type_disclaimers
+=head3 get_unfilled_type_disclaimers
 
-    my @codes = $request->get_uncompleted_type_disclaimers;
+    my @codes = $request->get_unfilled_type_disclaimers;
 
 Get a list of codes for type disclaimers associated with this request by the ILLModuleDisclaimerByType system
-preference, which haven't been filled out.
+preference, which could still be filled out by staff.
 
 =cut
 
-sub get_uncompleted_type_disclaimers {
+sub get_unfilled_type_disclaimers {
     my ($self) = @_;
     my $type = $self->get_type;
     return unless $type;
@@ -1404,7 +1404,10 @@ sub get_uncompleted_type_disclaimers {
     my $disclaimer_info = Koha::ILL::Request::Workflow::TypeDisclaimer->get_type_disclaimer_info($type);
 
     my %codes;
-    $codes{ $_->{code} } = 1 for @{ $disclaimer_info->{fields} };
+    foreach my $field ( @{ $disclaimer_info->{fields} } ) {
+        next unless $field->{interface} eq 'both' || $field->{interface} eq 'staff';
+        $codes{ $field->{code} } = 1;
+    }
     delete $codes{$_} for $self->ill_type_disclaimers->get_column('code');
 
     return keys %codes;
