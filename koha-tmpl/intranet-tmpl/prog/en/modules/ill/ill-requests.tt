@@ -873,6 +873,7 @@
                                                 <td>Text</td>
                                                 <td>Value</td>
                                                 <td>Date</td>
+                                                <td>Actions</td>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -881,6 +882,16 @@
                                                     <td>[% type_disclaimer.text | $raw %]</td>
                                                     <td>[% type_disclaimer.value | html %]</td>
                                                     <td>[% type_disclaimer.date | html %]</td>
+                                                    <td>
+                                                        <a
+                                                            title="Clear"
+                                                            class="btn btn-default btn-sm"
+                                                            href="/cgi-bin/koha/ill/ill-requests.pl?op=clear_disclaimer&amp;illrequest_id=[% request.illrequest_id | uri %]&amp;disclaimer_code=[% type_disclaimer.code | uri %]"
+                                                        >
+                                                            <span class="fa-solid fa-times"></span>
+                                                            Delete
+                                                        </a>
+                                                    </td>
                                                 </tr>
                                             [% END %]
                                         </tbody>
@@ -891,7 +902,7 @@
                                         title="Clear disclaimer information"
                                         id="ill-request-clear-disclaimer"
                                         class="btn btn-default"
-                                        href="/cgi-bin/koha/ill/ill-requests.pl?op=clear_disclaimer&amp;illrequest_id=[% request.illrequest_id | uri %]"
+                                        href="/cgi-bin/koha/ill/ill-requests.pl?op=clear_disclaimers&amp;illrequest_id=[% request.illrequest_id | uri %]"
                                     >
                                         <span class="fa-solid fa-file-contract"></span>
                                         Clear disclaimer information

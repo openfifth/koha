@@ -572,6 +572,17 @@ if ($backends_available) {
         exit;
     } elsif ( $op eq 'clear_disclaimer' ) {
         my $illrequest_id   = $params->{illrequest_id};
+        my $disclaimer_code = $params->{disclaimer_code};
+        my $request         = Koha::ILL::Requests->find($illrequest_id);
+
+        $request->ill_type_disclaimers->search( { code => $disclaimer_code } )->delete();
+
+        # Redirect to view the whole request
+        print $cgi->redirect(
+            "/cgi-bin/koha/ill/ill-requests.pl?op=illview&illrequest_id=" . scalar $params->{illrequest_id} );
+        exit;
+    } elsif ( $op eq 'clear_disclaimers' ) {
+        my $illrequest_id   = $params->{illrequest_id};
         my $request         = Koha::ILL::Requests->find($illrequest_id);
         my $type_disclaimer = Koha::ILL::Request::Workflow::TypeDisclaimer->new( $params, 'staff' );
         $type_disclaimer->clear_type_disclaimer($request);
