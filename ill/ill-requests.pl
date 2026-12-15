@@ -120,9 +120,10 @@ if ($backends_available) {
         $template->param(
             notices => $notices,
             request => $request,
-            ( $params->{tran_fail}     ? ( tran_fail     => $params->{tran_fail} )     : () ),
-            ( $params->{tran_success}  ? ( tran_success  => $params->{tran_success} )  : () ),
-            ( $params->{tran_disabled} ? ( tran_disabled => $params->{tran_disabled} ) : () ),
+            ( $params->{tran_fail}          ? ( tran_fail          => $params->{tran_fail} )          : () ),
+            ( $params->{tran_success}       ? ( tran_success       => $params->{tran_success} )       : () ),
+            ( $params->{tran_disabled}      ? ( tran_disabled      => $params->{tran_disabled} )      : () ),
+            ( $params->{no_type_disclaimer} ? ( no_type_disclaimer => $params->{no_type_disclaimer} ) : () ),
         );
 
         output_and_exit( $cgi, $cookie, $template, 'unknown_ill_request' ) if !$request;
@@ -514,17 +515,6 @@ if ($backends_available) {
     } elsif ( $op eq 'prompt_type_disclaimer' ) {
         my $illrequest_id = $params->{illrequest_id};
         my $request       = Koha::ILL::Requests->find($illrequest_id);
-        $params->{stage} = 'form';
-        $params->{type}  = $request->get_type();
-
-        # Verify there is a type disclaimer to show the patron in the OPAC
-        my $type_disclaimer = Koha::ILL::Request::Workflow::TypeDisclaimer->new( $params, 'opac' );
-        unless ( $type_disclaimer->show_type_disclaimer($request) ) {
-            print $cgi->redirect(
-                "/cgi-bin/koha/ill/ill-requests.pl?op=illview&error=no_type_disclaimer&illrequest_id="
-                    . scalar $params->{illrequest_id} );
-            exit;
-        }
 
         # If an unused type_disclaimer_prompt already exists, use it to send another email without
         # creating another one. Always reset the expiration date to allow it to be used.
@@ -551,7 +541,25 @@ if ($backends_available) {
                 }
             );
         }
+
         $prompt->valid_until($expiration);
+
+        # Only send a notice if there are type disclaimers to fill out
+        $params->{stage} = 'form';
+        $params->{type}  = $request->get_type();
+
+        my $type_disclaimer = Koha::ILL::Request::Workflow::TypeDisclaimer->new( $params, 'opac' );
+        unless ( $type_disclaimer->show_type_disclaimer($request) ) {
+
+            # Mark the prompt completed if there is nothing in it to fill in
+            $prompt->date_replied( dt_from_string() );
+            $prompt->store;
+
+            print $cgi->redirect( "/cgi-bin/koha/ill/ill-requests.pl?op=illview&no_type_disclaimer=1&illrequest_id="
+                    . scalar $params->{illrequest_id} );
+            exit;
+        }
+
         $prompt->store;
 
         my $ret    = $request->send_patron_notice('ILL_DISCLAIMER');
