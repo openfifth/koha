@@ -119,7 +119,7 @@ properties:
       - integer
       - "null"
     description: The linked comment objects count (x-koha-embed)
-  completed_type_disclaimer_prompts_count:
+  completed_ill_type_disclaimer_prompts_count:
     type:
       - integer
       - "null"
@@ -154,11 +154,16 @@ properties:
       - object
       - "null"
     description: The linked patron object (x-koha-embed)
-  uncompleted_type_disclaimer_prompts:
+  uncompleted_ill_type_disclaimer_prompts:
     type:
       - array
       - "null"
     description: The linked uncompleted type disclaimer prompts (x-koha-embed)
+  latest_uncompleted_ill_type_disclaimer_prompt:
+    type:
+      - object
+      - "null"
+    description: The latest uncompleted type disclaimer prompt (x-koha-embed)
   _strings:
     type:
       - object

@@ -511,6 +511,28 @@ __PACKAGE__->has_many(
   { cascade_copy => 0, cascade_delete => 0 },
 );
 
+=head2 latest_uncompleted_ill_type_disclaimer_prompt
+
+Type: has_many
+
+Related object: L<Koha::Schema::Result::IllTypeDisclaimerPrompt>
+
+=cut
+
+__PACKAGE__->has_many(
+  "latest_uncompleted_ill_type_disclaimer_prompt",
+    "Koha::Schema::Result::IllTypeDisclaimerPrompt",
+    sub {
+    my $args = shift;
+    return {
+       "$args->{foreign_alias}.illrequest_id" => { -ident => "$args->{self_alias}.illrequest_id" },
+           "$args->{foreign_alias}.date_replied"       => undef,
+          "$args->{foreign_alias}.date_prompted"       => { -in => \"(SELECT MAX(date_prompted) FROM ill_type_disclaimer_prompts WHERE illrequest_id=$args->{self_alias}.illrequest_id AND date_replied IS NULL)" },
+    };
+  },
+  { cascade_copy => 0, cascade_delete => 0 },
+);
+
 =head2 completed_ill_type_disclaimer_prompts
 
 Type: has_many

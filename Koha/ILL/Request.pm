@@ -299,34 +299,49 @@ sub ill_type_disclaimer_prompts {
     return Koha::ILL::TypeDisclaimerPrompts->_new_from_dbic( scalar $self->_result->ill_type_disclaimer_prompts );
 }
 
-=head3 uncompleted_type_disclaimer_prompts
+=head3 uncompleted_ill_type_disclaimer_prompts
 
-    my $prompts = $request->uncompleted_type_disclaimer_prompts;
+    my $prompts = $request->uncompleted_ill_type_disclaimer_prompts;
 
 Returns the linked I<Koha::ILL::TypeDisclaimerPrompts> objects that have not been replied to.
 
 =cut
 
-sub uncompleted_type_disclaimer_prompts {
+sub uncompleted_ill_type_disclaimer_prompts {
     my ($self) = @_;
 
     return Koha::ILL::TypeDisclaimerPrompts->_new_from_dbic(
         scalar $self->_result->uncompleted_ill_type_disclaimer_prompts );
 }
 
-=head3 completed_type_disclaimer_prompts
+=head3 completed_ill_type_disclaimer_prompts
 
-    my $prompts = $request->completed_type_disclaimer_prompts;
+    my $prompts = $request->completed_ill_type_disclaimer_prompts;
 
 Returns the linked I<Koha::ILL::TypeDisclaimerPrompts> objects that have been replied to.
 
 =cut
 
-sub completed_type_disclaimer_prompts {
+sub completed_ill_type_disclaimer_prompts {
     my ($self) = @_;
 
     return Koha::ILL::TypeDisclaimerPrompts->_new_from_dbic(
         scalar $self->_result->completed_ill_type_disclaimer_prompts );
+}
+
+=head3 latest_uncompleted_ill_type_disclaimer_prompt
+
+    my $prompts = $request->latest_uncompleted_ill_type_disclaimer_prompt;
+
+Returns the linked I<Koha::ILL::TypeDisclaimerPrompt> objects with the latest date_prompted that hasn't been completed.
+
+=cut
+
+sub latest_uncompleted_ill_type_disclaimer_prompt {
+    my ($self) = @_;
+
+    return Koha::ILL::TypeDisclaimerPrompts->_new_from_dbic(
+        scalar $self->_result->latest_uncompleted_ill_type_disclaimer_prompt )->next;
 }
 
 =head3 extended_attributes
@@ -2153,7 +2168,7 @@ sub get_notice {
 
     my $illrequestattributes = { map { $_->type => $_->value } $self->extended_attributes->as_list };
 
-    my $prompt = $self->uncompleted_type_disclaimer_prompts->next;
+    my $prompt = $self->uncompleted_ill_type_disclaimer_prompts->next;
 
     my $letter = C4::Letters::GetPreparedLetter(
         module                 => 'ill',

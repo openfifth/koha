@@ -26,13 +26,14 @@
             - biblio
             - comments
             - comments+count
-            - completed_type_disclaimer_prompts+count
+            - completed_ill_type_disclaimer_prompts+count
             - extended_attributes
             - ill_batch
             - library
             - id_prefix
             - patron
             - manager
+            - latest_uncompleted_ill_type_disclaimer_prompt
         collectionFormat: csv
     produces:
       - application/json

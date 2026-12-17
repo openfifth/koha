@@ -298,13 +298,14 @@ $(document).ready(function () {
                 "+strings",
                 "biblio",
                 "comments+count",
-                "completed_type_disclaimer_prompts+count",
+                "completed_ill_type_disclaimer_prompts+count",
                 "extended_attributes",
                 "ill_batch",
                 "library",
                 "id_prefix",
                 "patron",
                 "manager",
+                "latest_uncompleted_ill_type_disclaimer_prompt",
             ],
             order: [[0, "desc"]],
             stateSave: true, // remember state on page reload
@@ -508,10 +509,17 @@ $(document).ready(function () {
                     },
                 },
                 {
-                    data: "completed_type_disclaimer_prompts_count",
-                    orderable: true,
+                    data: "completed_ill_type_disclaimer_prompts_count",
+                    orderable: false,
                     render: function (data, type, row, meta) {
                         return data > 0 ? 1 : 0;
+                    },
+                },
+                {
+                    data: "latest_uncompleted_ill_type_disclaimer_prompt.date_prompted",
+                    orderable: true,
+                    render: function (data, type, row, meta) {
+                        return $date(data);
                     },
                 },
                 {
