@@ -598,6 +598,10 @@ sub _build_count_subquery {
     my $rel_table = $source->related_source($rel)->name;
     my $cond      = $rel_info->{cond};
 
+    # Only plain hashref conditions are supported; a coderef (custom
+    # join) can't be walked the same way.
+    return unless ref($cond) eq 'HASH';
+
     # NOTE: assumes single-column FK joins. Multi-column FKs would need
     # a compound WHERE clause here. Rare in Koha but worth noting.
     my ($fk_foreign) = keys %{$cond};
