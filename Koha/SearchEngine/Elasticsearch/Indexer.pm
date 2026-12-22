@@ -137,7 +137,11 @@ sub update_index {
                 carp "One or more ElasticSearch errors occurred when indexing documents";
             }
         } catch {
-            Koha::Exceptions::Elasticsearch::BadResponse->throw(
+            my $class =
+                ( ref($_) && ( $_->{type} // q{} ) eq 'NoNodes' )
+                ? 'Koha::Exceptions::Elasticsearch::NoNodes'
+                : 'Koha::Exceptions::Elasticsearch::BadResponse';
+            $class->throw(
                 type    => $_->{type},
                 details => $_->{text},
             );

@@ -57,10 +57,12 @@ use Pod::Usage;
 use Getopt::Long;
 use List::MoreUtils qw( natatime );
 use Time::HiRes;
+use Scalar::Util qw( blessed );
 
 use C4::Context;
 use Koha::Logger;
 use Koha::BackgroundJobs;
+use Koha::Exceptions::Elasticsearch;
 use Koha::Caches;
 use Koha::SearchEngine;
 use Koha::SearchEngine::Indexer;
@@ -261,7 +263,7 @@ sub commit {
                 $auth_indexer->update_index( \@auth_chunk );
             } catch {
                 $logger->warn( sprintf "Update of elastic index failed with: %s", $_ );
-                if ( ref($_) eq 'Search::Elasticsearch::Error::NoNodes' ) {
+                if ( blessed($_) && $_->isa('Koha::Exceptions::Elasticsearch::NoNodes') ) {
                     $no_nodes = 1;
                     $auth_indexer =
                         Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::AUTHORITIES_INDEX } );
@@ -278,7 +280,7 @@ sub commit {
                 $biblio_indexer->update_index( \@bib_chunk );
             } catch {
                 $logger->warn( sprintf "Update of elastic index failed with: %s", $_ );
-                if ( ref($_) eq 'Search::Elasticsearch::Error::NoNodes' ) {
+                if ( blessed($_) && $_->isa('Koha::Exceptions::Elasticsearch::NoNodes') ) {
                     $no_nodes = 1;
                     $biblio_indexer =
                         Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::BIBLIOS_INDEX } );

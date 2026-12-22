@@ -20,7 +20,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 5;
+use Test::More tests => 6;
 use Test::MockModule;
 use Test::Warn;
 use t::lib::Mocks;
@@ -30,6 +30,8 @@ use MARC::Record;
 
 use Koha::Database;
 use Koha::Biblios;
+use Koha::Exceptions::Elasticsearch;
+use Search::Elasticsearch;
 
 my $schema = Koha::Database->schema();
 
@@ -39,7 +41,7 @@ SKIP: {
 
     eval { Koha::SearchEngine::Elasticsearch->get_elasticsearch_params; };
 
-    skip 'Elasticsearch configuration not available', 3
+    skip 'Elasticsearch configuration not available', 4
         if $@;
 
     $schema->storage->txn_begin;
@@ -182,4 +184,52 @@ SKIP: {
         $schema->storage->txn_rollback;
     };
 
+    subtest 'update_index() error handling' => sub {
+
+        plan tests => 7;
+
+        $schema->storage->txn_begin;
+
+        my $biblio  = $builder->build_sample_biblio;
+        my $indexer = Koha::SearchEngine::Elasticsearch::Indexer->new( { 'index' => 'biblios' } );
+
+        {
+
+            package Local::FakeElasticsearch;
+            sub new { my ( $class, $error ) = @_; return bless { error => $error }, $class }
+            sub bulk { my $self = shift; die $self->{error} }
+        }
+
+        my $client_error;
+        my $mock_es = Test::MockModule->new('Koha::SearchEngine::Elasticsearch');
+        $mock_es->mock( get_elasticsearch => sub { return Local::FakeElasticsearch->new($client_error) } );
+
+        # The client reports that no node is reachable
+        $client_error = Search::Elasticsearch::Error->new( 'NoNodes', 'No nodes are available: [es:9200]', {} );
+        my $exception;
+        eval { $indexer->update_index( [ $biblio->biblionumber ] ); };
+        $exception = $@;
+
+        isa_ok(
+            $exception, 'Koha::Exceptions::Elasticsearch::NoNodes',
+            'NoNodes from the client is distinguishable by class'
+        );
+        isa_ok(
+            $exception, 'Koha::Exceptions::Elasticsearch::BadResponse',
+            'NoNodes still is-a BadResponse, so existing handlers keep working'
+        );
+        is( $exception->type, 'NoNodes', 'The type field is still populated' );
+        like( $exception->details, qr/No nodes are available/, 'The details field is still populated' );
+
+        # Any other client error must not be reported as NoNodes
+        $client_error = Search::Elasticsearch::Error->new( 'Request', 'Something else went wrong', {} );
+        eval { $indexer->update_index( [ $biblio->biblionumber ] ); };
+        $exception = $@;
+
+        isa_ok( $exception, 'Koha::Exceptions::Elasticsearch::BadResponse', 'Other errors are a BadResponse' );
+        ok( !$exception->isa('Koha::Exceptions::Elasticsearch::NoNodes'), 'Other errors are not NoNodes' );
+        is( $exception->type, 'Request', 'The original type is preserved' );
+
+        $schema->storage->txn_rollback;
+    };
 }

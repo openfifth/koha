@@ -29,6 +29,10 @@ use Exception::Class (
         description => 'Bad response received when submitting request to Elasticsearch',
         fields      => [ 'type', 'details' ]
     },
+    'Koha::Exceptions::Elasticsearch::NoNodes' => {
+        isa         => 'Koha::Exceptions::Elasticsearch::BadResponse',
+        description => 'No Elasticsearch nodes are available',
+    },
     'Koha::Exceptions::Elasticsearch::MARCFieldExprParseError' => {
         isa         => 'Koha::Exceptions::Elasticsearch',
         description => 'Error parsing MARC Field Expression'
@@ -48,6 +52,13 @@ Generic Elasticsearch exception
 =head2 Koha::Exceptions::Elasticsearch::BadResponse
 
 Exception to be used when more a request to ES fails
+
+=head2 Koha::Exceptions::Elasticsearch::NoNodes
+
+Subclass of L</Koha::Exceptions::Elasticsearch::BadResponse>, thrown when the Elasticsearch
+client reports that no node of the cluster is available (C<Search::Elasticsearch::Error::NoNodes>).
+Callers can check C<< $error->isa('Koha::Exceptions::Elasticsearch::NoNodes') >> to tell an
+unreachable cluster, which is worth retrying, from a request Elasticsearch actually rejected.
 
 =head2 Koha::Exceptions::Elasticsearch::MARCFieldExprParseError
 
