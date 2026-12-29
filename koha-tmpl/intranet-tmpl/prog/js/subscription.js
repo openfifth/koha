@@ -96,4 +96,8 @@ function testPredictionPattern() {
 function showPredictionPatternTest(data) {
     $("#displayexample").html(data).show();
     $("#page_2 > div").attr("class", "col-xs-6");
+    // Only the add and edit form can bring the preview back
+    if (!$("#testpatternbutton").length) {
+        $("#hidepredictionpattern").closest("fieldset").remove();
+    }
 }
