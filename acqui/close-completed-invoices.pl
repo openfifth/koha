@@ -19,9 +19,10 @@ use Modern::Perl;
 
 use CGI        qw( -utf8 );
 use C4::Auth   qw( get_template_and_user );
-use C4::Output qw( output_html_with_http_headers );
+use C4::Output qw( output_and_exit output_html_with_http_headers );
 
 use Koha::BackgroundJob::CloseCompletedInvoices;
+use Koha::Patrons;
 
 my $input = CGI->new;
 my $op    = $input->param('op') // q{};
@@ -34,6 +35,10 @@ my ( $template, $loggedinuser, $cookie ) = get_template_and_user(
         flagsrequired => { acquisition => 'order_manage' },
     }
 );
+
+# Closing an invoice needs edit_invoices, as it does in invoice.pl
+output_and_exit( $input, $cookie, $template, 'insufficient_permission' )
+    unless Koha::Patrons->find($loggedinuser)->has_permission( { acquisition => 'edit_invoices' } );
 
 if ( $op eq 'cud-run' ) {
     my $job_id = Koha::BackgroundJob::CloseCompletedInvoices->new->enqueue;

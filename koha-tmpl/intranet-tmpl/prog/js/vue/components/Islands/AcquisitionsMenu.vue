@@ -56,8 +56,14 @@
                 >
                 <ul
                     v-if="
-                        ordermanage ||
-                        isUserPermitted('CAN_user_acquisition_order_manage')
+                        (ordermanage ||
+                            isUserPermitted(
+                                'CAN_user_acquisition_order_manage'
+                            )) &&
+                        (invoiceedit ||
+                            isUserPermitted(
+                                'CAN_user_acquisition_edit_invoices'
+                            ))
                     "
                 >
                     <li>
