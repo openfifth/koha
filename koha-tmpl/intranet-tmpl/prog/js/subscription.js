@@ -1,3 +1,6 @@
+/* global __ more_than_one_serial subscriptionid patternneedtobetested:writable */
+/* exported testPredictionPattern hidePredictionPatternTest */
+
 var advancedpatternlocked;
 
 function testPredictionPattern() {
@@ -6,24 +9,29 @@ function testPredictionPattern() {
     var error = 0;
     var error_msg = "";
     if (frequencyid == undefined || frequencyid == "") {
-        error_msg += "- " + MSG_FREQUENCY_UNDEFINED + "\n";
+        error_msg += "- " + __("Frequency is not defined") + "\n";
         error++;
     }
     acquidate = $("#acqui_date").val();
     if (acquidate == undefined || acquidate == "") {
-        error_msg += "-" + MSG_PUB_DATE_UNDEFINED + "\n";
+        error_msg += "-" + __("First publication date is not defined") + "\n";
         error++;
     }
     if (more_than_one_serial !== "") {
         var nextacquidate = $("#nextacquidate").val();
         if (nextacquidate == undefined || nextacquidate == "") {
-            error_msg += "-" + MSG_NEXT_ISSUE_UNDEFINED + "\n";
+            error_msg +=
+                "-" + __("Next issue publication date is not defined") + "\n";
             error++;
         }
     }
 
     if (error) {
-        alert(MSG_PATTERN_TEST_FAILED.format(error_msg));
+        alert(
+            __(
+                "Cannot test prediction pattern for the following reason(s): %s"
+            ).format(error_msg)
+        );
         return false;
     }
 
@@ -77,7 +85,7 @@ function testPredictionPattern() {
         "issuesperunit",
         "unit",
     ];
-    for (i in ajaxParams) {
+    for (const i in ajaxParams) {
         var param = ajaxParams[i];
         var value = $("#" + param).val();
         if (value && value.length > 0) ajaxData[param] = value;
@@ -95,9 +103,17 @@ function testPredictionPattern() {
 
 function showPredictionPatternTest(data) {
     $("#displayexample").html(data).show();
-    $("#page_2 > div").attr("class", "col-xs-6");
+    $("#page_2 > div").attr("class", "col-sm-6");
     // Only the add and edit form can bring the preview back
     if (!$("#testpatternbutton").length) {
         $("#hidepredictionpattern").closest("fieldset").remove();
     }
+}
+
+function hidePredictionPatternTest() {
+    $("#displayexample").hide();
+    $("#page_2 > div").attr(
+        "class",
+        "col-md-10 col-md-offset-1 col-lg-8 col-lg-offset-2"
+    );
 }
