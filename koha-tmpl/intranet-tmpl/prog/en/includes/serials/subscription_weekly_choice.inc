@@ -1,7 +1,7 @@
 <div class="row">
     [% FOREACH p IN predictions_loop %]
         <div class="col-md-3">
-            [% IF permanent_irreg.grep( p.dow ).0 == p.dow %]
+            [% IF permanent_irreg.grep( '^' _ p.dow _ '$' ).size %]
                 <input type="checkbox" name="permanent_irregularity" id="week_[% p.dow | html %]" data-dow="[% p.dow | html %]" value="[% p.dow | html %]" class="skip" checked="checked" />
             [% ELSE %]
                 <input type="checkbox" name="permanent_irregularity" id="week_[% p.dow | html %]" data-dow="[% p.dow | html %]" value="[% p.dow | html %]" class="skip" />

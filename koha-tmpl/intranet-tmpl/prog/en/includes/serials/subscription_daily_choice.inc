@@ -20,7 +20,7 @@
 [% END %]
 
 [% FOREACH day IN daily_choice %]
-    [% IF permanent_irreg.grep( day.value ).0 == day.value %]
+    [% IF permanent_irreg.grep( '^' _ day.value _ '$' ).size %]
         <input type="checkbox" name="permanent_irregularity" id="[% day.name | html %]" data-dow="[% day.value | html %]" value="[% day.value | html %]" class="skip" checked="checked" />
     [% ELSE %]
         <input type="checkbox" name="permanent_irregularity" id="[% day.name | html %]" data-dow="[% day.value | html %]" value="[% day.value | html %]" class="skip" />

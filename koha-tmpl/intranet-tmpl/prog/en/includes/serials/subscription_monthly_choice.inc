@@ -30,7 +30,7 @@
 [% END %]
 
 [% FOREACH month IN monthly_choice %]
-    [% IF permanent_irreg.grep( month.value ).0 == month.value %]
+    [% IF permanent_irreg.grep( '^' _ month.value _ '$' ).size %]
         <input type="checkbox" name="permanent_irregularity" id="[% month.name | html %]" data-dow="[% month.value | html %]" value="[% month.value | html %]" class="skip" checked="checked" />
     [% ELSE %]
         <input type="checkbox" name="permanent_irregularity" id="[% month.name | html %]" data-dow="[% month.value | html %]" value="[% month.value | html %]" class="skip" />
