@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 7;
+use Test::More tests => 8;
 use Test::NoWarnings;
 use t::lib::TestBuilder;
 
@@ -394,6 +394,65 @@ subtest 'guess_irregularities() - monthly subscription' => sub {
     is(
         $irregularities, '9;10',
         'Monthly: irregularities correctly recomputed after renewal (Sep=issue 9, Oct=issue 10)'
+    );
+};
+
+# A monthly subscription from January 2017 with July (7) and August (8) never
+# published, where the first $received issues have arrived.
+sub build_monthly_subscription {
+    my (%params) = @_;
+
+    my $frequency = $builder->build_object(
+        {
+            class => 'Koha::Subscription::Frequencies',
+            value => { unit => 'month', unitsperissue => 1, issuesperunit => 1 }
+        }
+    );
+    my $subscription = $builder->build_object(
+        {
+            class => 'Koha::Subscriptions',
+            value => {
+                periodicity            => $frequency->id,
+                firstacquidate         => '2017-01-01',
+                startdate              => '2018-01-01',
+                enddate                => '2018-12-01',
+                numberlength           => 12,
+                weeklength             => 0,
+                monthlength            => 0,
+                countissuesperunit     => 1,
+                irregularity           => $params{irregularity},
+                permanent_irregularity => $params{permanent_irregularity},
+            }
+        }
+    );
+    $builder->build(
+        {
+            source => 'Serial',
+            value  => {
+                subscriptionid => $subscription->id,
+                status         => 1,
+                planneddate    => $params{next_expected},
+                publisheddate  => $params{next_expected},
+            }
+        }
+    );
+
+    return $subscription;
+}
+
+subtest 'guess_irregularities() with gaps still ahead in the current period' => sub {
+
+    plan tests => 1;
+
+    my $subscription = build_monthly_subscription(
+        irregularity           => '7;8',
+        permanent_irregularity => '7;8',
+        next_expected          => '2017-04-01',
+    );
+
+    is_deeply(
+        [ $subscription->guess_irregularities ], [ 7, 8, 19, 20 ],
+        'July and August of both years are marked, whatever is already stored'
     );
 };
 

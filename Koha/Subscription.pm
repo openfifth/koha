@@ -29,8 +29,7 @@ use Koha::Subscriptions;
 use Koha::Subscription::Frequencies;
 use Koha::Subscription::Numberpatterns;
 use Koha::DateUtils qw( dt_from_string );
-use JSON;
-use Date::Calc qw( Delta_Days Add_Delta_Days Add_Delta_YM );
+use Date::Calc      qw( Delta_Days Add_Delta_Days Add_Delta_YM );
 
 use base qw(Koha::Object Koha::Object::Mixin::AdditionalFields);
 
@@ -248,38 +247,44 @@ sub lengthtype {
 
 =head3 guess_irregularities
 
-my @irregularities = $subscription->guess_irregularities
+    my @irregularities = $subscription->guess_irregularities;
+    my @irregularities = $subscription->guess_irregularities( \@permanent_irregularities );
+
+Return the numbers of the issues, from the next expected one until the end of
+the subscription, which fall on a permanent irregularity (a day of the week, a
+week or a month). The stored permanent irregularities are used unless a list is
+passed in.
 
 =cut
 
 sub guess_irregularities {
-    my ($self) = @_;
+    my ( $self, $permanent ) = @_;
 
+    require C4::Serials;
+
+    $permanent //= [ $self->permanent_irregularities ];
     my $enddate = $self->enddate;
-    return () unless $enddate;
+    return () unless @{$permanent} && $enddate && $self->periodicity;
+
+    my $frequency = $self->frequency->unblessed;
+    return () unless $frequency->{unit};
+
+    my %permanent = map { $_ => 1 } @{$permanent};
+
+    # Issue numbers count every slot of the schedule, published or not, so walk
+    # it with nothing skipped.
+    my $schedule      = { %{ $self->unblessed }, irregularity => '' };
+    my $date          = C4::Serials::GetNextExpected( $self->id )->{planneddate};
+    my ($issuenumber) = C4::Serials::GetFictiveIssueNumber( $schedule, $date, $frequency );
 
     my @irregularities;
-    my %permanent_irregularities = map { $_ => 1 } $self->permanent_irregularities;
+    while ($date) {
+        push @irregularities, $issuenumber
+            if $permanent{ C4::Serials::issue_number( dt_from_string($date), $frequency->{unit} ) };
+        last if Delta_Days( split( /-/, $date ), split( /-/, $enddate ) ) < 0;
 
-    my $frequency    = $self->frequency;
-    my $nextexpected = C4::Serials::GetNextExpected( $self->id );
-    my $date         = $nextexpected->{planneddate};
-
-    my ($issuenumber) = C4::Serials::GetFictiveIssueNumber( $self->unblessed, $date, $frequency->unblessed );
-    my $dow = C4::Serials::issue_number( dt_from_string($date), $frequency->unit );
-
-    if ( defined( $permanent_irregularities{$dow} ) ) {
-        push @irregularities, $issuenumber;
-    }
-
-    while ( $date && Delta_Days( split( /-/, $date ), split( /-/, $enddate ) ) >= 0 ) {
+        $date = C4::Serials::GetNextDate( $schedule, $date, $frequency );
         $issuenumber++;
-        $date = C4::Serials::GetNextDate( $self->unblessed, $date, $frequency->unblessed );
-        $dow  = C4::Serials::issue_number( dt_from_string($date), $frequency->unit );
-
-        if ( defined( $permanent_irregularities{$dow} ) ) {
-            push @irregularities, $issuenumber;
-        }
     }
 
     return @irregularities;
