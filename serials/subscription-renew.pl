@@ -105,11 +105,19 @@ if ( $op eq "cud-renew" ) {
         }
     );
 
-    my $subscription_o           = Koha::Subscriptions->find($subscriptionid);
-    my @permanent_irregularities = $query->multi_param('permanent_irregularity');
-    $subscription_o->permanent_irregularity( join( ';', @permanent_irregularities ) );
-    my @irregularities = $subscription_o->guess_irregularities;
-    $subscription_o->irregularity( join( ';', @irregularities ) );
+    my $subscription_o = Koha::Subscriptions->find($subscriptionid);
+
+    # Without the preview, keep what is stored rather than reading it as unticked
+    my %preview;
+    if ( $query->param('irregularity_preview') ) {
+        %preview = (
+            old_permanent => [ $subscription_o->permanent_irregularities ],
+            previewed     => [ $query->multi_param('previewed_issue') ],
+            ticked        => [ $query->multi_param('irregularity') ],
+        );
+        $subscription_o->permanent_irregularity( join( ';', $query->multi_param('permanent_irregularity') ) );
+    }
+    $subscription_o->irregularity( join( ';', $subscription_o->renewal_irregularities( \%preview ) ) );
     $subscription_o->store;
 } elsif ( $op eq 'cud-multi_renew' ) {
     for my $subscriptionid (@subscriptionids) {
@@ -128,8 +136,7 @@ if ( $op eq "cud-renew" ) {
         );
 
         $subscription = Koha::Subscriptions->find($subscriptionid);
-        my @irregularities = $subscription->guess_irregularities;
-        $subscription->irregularity( join( ';', @irregularities ) );
+        $subscription->irregularity( join( ';', $subscription->renewal_irregularities ) );
         $subscription->store;
     }
 } elsif ( $op eq 'multi_renew' ) {

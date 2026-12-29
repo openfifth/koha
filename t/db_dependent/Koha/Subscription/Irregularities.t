@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 9;
+use Test::More tests => 10;
 use Test::NoWarnings;
 use t::lib::TestBuilder;
 
@@ -472,6 +472,39 @@ subtest 'guess_renewal_enddate() tests' => sub {
 
     $subscription->enddate(undef);
     is( $subscription->guess_renewal_enddate, undef, 'No end date, nothing to guess from' );
+};
+
+subtest 'renewal_irregularities() tests' => sub {
+
+    plan tests => 3;
+
+    my $subscription = build_monthly_subscription(
+        irregularity           => '5;7;8',
+        permanent_irregularity => '7;8',
+        next_expected          => '2017-04-01',
+    );
+
+    is_deeply(
+        [ $subscription->renewal_irregularities ], [ 5, 7, 8, 19, 20 ],
+        'One-off irregularities are kept and permanent ones added'
+    );
+
+    is_deeply(
+        [ $subscription->renewal_irregularities( { previewed => [ 4 .. 14 ], ticked => [ 7, 8, 9 ] } ) ],
+        [ 7, 8, 9, 19, 20 ],
+        'Ticks in the previewed issues replace what was stored for those issues'
+    );
+
+    $subscription->permanent_irregularity('');
+    is_deeply(
+        [
+            $subscription->renewal_irregularities(
+                { previewed => [ 4 .. 14 ], ticked => [5], old_permanent => [ 7, 8 ] }
+            )
+        ],
+        [5],
+        'Unticking a permanent irregularity removes the issues it had marked'
+    );
 };
 
 $schema->storage->txn_rollback;

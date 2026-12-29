@@ -290,6 +290,38 @@ sub guess_irregularities {
     return @irregularities;
 }
 
+=head3 renewal_irregularities
+
+    my @irregularities = $subscription->renewal_irregularities(
+        {
+            previewed     => \@issue_numbers_shown,
+            ticked        => \@issue_numbers_ticked,
+            old_permanent => \@permanent_irregularities_before_renewal,
+        }
+    );
+
+Return the irregularities of a renewed subscription: the stored ones, updated
+with what was ticked on the renewal form, plus the permanent ones. All the
+parameters are optional. The object is not changed.
+
+=cut
+
+sub renewal_irregularities {
+    my ( $self, $params ) = @_;
+
+    my %irregularities = map { $_ => 1 } $self->irregularities;
+
+    if ( $params->{old_permanent} ) {
+        delete @irregularities{ $self->guess_irregularities( $params->{old_permanent} ) };
+    }
+    delete @irregularities{ @{ $params->{previewed} // [] } };
+
+    $irregularities{$_} = 1 for @{ $params->{ticked} // [] }, $self->guess_irregularities;
+
+    my @irregularities = sort { $a <=> $b } grep { /^\d+$/ } keys %irregularities;
+    return @irregularities;
+}
+
 =head3 guess_renewal_enddate
 
     my $enddate = $subscription->guess_renewal_enddate;

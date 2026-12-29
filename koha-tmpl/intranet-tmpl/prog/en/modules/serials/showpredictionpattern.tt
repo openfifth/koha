@@ -6,6 +6,7 @@
     <p><em>End date is not consistent with subscription length.</em></p>
 [% END %]
 [% IF (ask_for_irregularities) %]
+    <input type="hidden" name="irregularity_preview" value="1" />
     [% IF (show_irregularity_options) %]
         <script nonce="[% Koha.CSPNonce | $raw %]">
             //<![CDATA[
@@ -68,6 +69,7 @@
                     [% IF (ask_for_irregularities) %]
                         <td style="text-align:center">
                             [% UNLESS (loop.first) %]
+                                <input type="hidden" name="previewed_issue" value="[% prediction.issuenumber | html %]" />
                                 [% IF (prediction.not_published) %]
                                     <input type="checkbox" name="irregularity" value="[% prediction.issuenumber | html %]" data-dow="[% prediction.dow | html %]" checked="checked" />
                                 [% ELSE %]
