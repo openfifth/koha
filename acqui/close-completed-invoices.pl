@@ -41,8 +41,16 @@ output_and_exit( $input, $cookie, $template, 'insufficient_permission' )
     unless Koha::Patrons->find($loggedinuser)->has_permission( { acquisition => 'edit_invoices' } );
 
 if ( $op eq 'cud-run' ) {
-    my $job_id = Koha::BackgroundJob::CloseCompletedInvoices->new->enqueue;
-    $template->param( op => 'enqueued', job_id => $job_id );
+    my $include_arrived = $input->param('include_arrived') ? 1 : 0;
+
+    # Stamping items needs confirmation, once the user has seen what it would do
+    if ( $include_arrived && !$input->param('confirmed') ) {
+        $template->param( op => 'preview', preview => Koha::BackgroundJob::CloseCompletedInvoices->preview );
+    } else {
+        my $job_id =
+            Koha::BackgroundJob::CloseCompletedInvoices->new->enqueue( { include_arrived => $include_arrived } );
+        $template->param( op => 'enqueued', job_id => $job_id );
+    }
 }
 
 output_html_with_http_headers( $input, $cookie, $template->output );

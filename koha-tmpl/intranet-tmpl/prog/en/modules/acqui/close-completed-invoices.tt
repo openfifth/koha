@@ -43,10 +43,42 @@
                 <a href="/cgi-bin/koha/acqui/close-completed-invoices.pl">[% t("Run again") | html %]</a>
             </p>
         </div>
+    [% ELSIF op == 'preview' %]
+        <div class="page-section">
+            <h2>[% t("Preview") | html %]</h2>
+            <ul>
+                <li>[% tx("Items with a checkout to be marked as received: {count}", { count = preview.items_stamped.checkout }) | html %]</li>
+                <li>[% tx("Items without a checkout to be marked as received: {count}", { count = preview.items_stamped.status }) | html %]</li>
+                <li>[% tx("Invoices which would then be closed: {count}", { count = preview.invoices_closed }) | html %]</li>
+            </ul>
+            <p>[% t("Nothing has been changed yet.") | html %]</p>
+        </div>
+        <form method="post" action="/cgi-bin/koha/acqui/close-completed-invoices.pl">
+            [% INCLUDE 'csrf-token.inc' %]
+            <input type="hidden" name="op" value="cud-run" />
+            <input type="hidden" name="include_arrived" value="1" />
+            <input type="hidden" name="confirmed" value="1" />
+            <fieldset class="action">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa fa-check-circle"></i>
+                    [% t("Confirm") | html %]
+                </button>
+                <a href="/cgi-bin/koha/acqui/close-completed-invoices.pl" class="cancel">[% t("Cancel") | html %]</a>
+            </fieldset>
+        </form>
     [% ELSE %]
         <form method="post" action="/cgi-bin/koha/acqui/close-completed-invoices.pl">
             [% INCLUDE 'csrf-token.inc' %]
             <input type="hidden" name="op" value="cud-run" />
+            <p>
+                <label for="include_arrived">
+                    <input type="checkbox" name="include_arrived" id="include_arrived" value="1" />
+                    [% t("Also include items that show signs of having already arrived") | html %]
+                </label>
+            </p>
+            <p class="hint"
+                >[% t("These are items which have been checked out, or whose 'not for loan' status is 0 or higher. If items are not given a negative 'not for loan' status when they are ordered, items still on order will be included. You will see a preview before anything changes.") | html %]</p
+            >
             <fieldset class="action">
                 <button type="submit" class="btn btn-primary">
                     <i class="fa fa-check-circle"></i>
