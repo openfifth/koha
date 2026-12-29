@@ -112,6 +112,7 @@ use Koha::Patrons;
 use Koha::Patron::Debarments qw( DelUniqueDebarment AddUniqueDebarment );
 use Koha::Database;
 use Koha::Libraries;
+use Koha::Logger;
 use Koha::Account::Lines;
 use Koha::Holds;
 use Koha::Account::Lines;
@@ -2858,9 +2859,18 @@ sub AddReturn {
     my $indexer = Koha::SearchEngine::Indexer->new( { index => $Koha::SearchEngine::BIBLIOS_INDEX } );
     $indexer->index_records( $item->biblionumber, "specialUpdate", "biblioserver" );
 
-    if ( $doreturn && C4::Context->preference('AutoCloseInvoicesOnCheckin') ) {
-        my $order_item = Koha::Acquisition::Order::Items->find( { itemnumber => $item->itemnumber } );
-        $order_item->record_physical_receipt if $order_item;
+    # NotIssued covers newly delivered items, but also blocked lost items
+    if (   ( $doreturn or $messages->{'NotIssued'} )
+        && !( $item_was_lost && C4::Context->preference('BlockReturnOfLostItems') )
+        && C4::Context->preference('AutoCloseInvoicesOnCheckin') )
+    {
+        try {
+            my $order_item = Koha::Acquisition::Order::Items->find( { itemnumber => $item->itemnumber } );
+            $order_item->record_physical_receipt if $order_item;
+        } catch {
+            Koha::Logger->get->warn(
+                sprintf( "Failed to record physical receipt for item %s: %s", $item->itemnumber, $_ ) );
+        };
     }
 
     if ( $doreturn and $issue ) {

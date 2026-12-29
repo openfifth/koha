@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 14;
+use Test::More tests => 20;
 use Test::MockModule;
 use Test::NoWarnings;
 
@@ -686,6 +686,182 @@ subtest 'check_and_close: EDIFACT processing errors keep invoice open' => sub {
     CloseInvoice( $with_error->invoiceid );
     $with_error->discard_changes;
     ok( $with_error->closedate, 'An invoice with an EDIFACT error can still be closed by hand' );
+
+    $schema->storage->txn_rollback;
+};
+
+# A newly delivered item: on order, never issued, on an open invoice
+sub build_on_order_item {
+    my ( $library, $invoice ) = @_;
+
+    my $item = $builder->build_sample_item( { library => $library->branchcode } );
+    $item->notforloan(-1)->store;
+
+    my $basket =
+        $builder->build_object( { class => 'Koha::Acquisition::Baskets', value => { create_items => undef } } );
+    my $order = $builder->build(
+        {
+            source => 'Aqorder',
+            value  => { invoiceid => $invoice->invoiceid, orderstatus => 'complete', basketno => $basket->basketno },
+        }
+    );
+    $builder->build(
+        {
+            source => 'AqordersItem',
+            value  => { ordernumber => $order->{ordernumber}, itemnumber => $item->itemnumber, received => undef },
+        }
+    );
+
+    return $item;
+}
+
+sub received_for {
+    my ($item) = @_;
+    return Koha::Acquisition::Order::Items->find( { itemnumber => $item->itemnumber } )->received;
+}
+
+subtest 'First check-in of a never-issued item records receipt' => sub {
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+    my $item    = build_on_order_item( $library, $invoice );
+
+    my ($doreturn) = AddReturn( $item->barcode, $library->branchcode );
+    is( $doreturn, 0, 'AddReturn still reports that nothing was returned' );
+    ok( received_for($item),                  'received is stamped' );
+    ok( $invoice->discard_changes->closedate, 'Invoice is closed' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Never-issued lost item blocked by BlockReturnOfLostItems is not stamped' => sub {
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+
+    t::lib::Mocks::mock_preference( 'BlockReturnOfLostItems', 1 );
+
+    my $item = build_on_order_item( $library, $invoice );
+    $item->itemlost(1)->store;
+
+    my ( undef, $messages ) = AddReturn( $item->barcode, $library->branchcode );
+    ok( $messages->{NotIssued},                'Item is not checked out' );
+    ok( !received_for($item),                  'received is not stamped' );
+    ok( !$invoice->discard_changes->closedate, 'Invoice remains open' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Invoice closes only after the second never-issued item' => sub {
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+
+    my $first  = build_on_order_item( $library, $invoice );
+    my $second = build_on_order_item( $library, $invoice );
+
+    AddReturn( $first->barcode, $library->branchcode );
+    ok( received_for($first),                  'First item is stamped' );
+    ok( !$invoice->discard_changes->closedate, 'Invoice remains open' );
+
+    AddReturn( $second->barcode, $library->branchcode );
+    ok( $invoice->discard_changes->closedate, 'Invoice is closed' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Never-issued item is not stamped with the preference off' => sub {
+    plan tests => 2;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 0 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+
+    my $item = build_on_order_item( $library, $invoice );
+
+    AddReturn( $item->barcode, $library->branchcode );
+    ok( !received_for($item),                  'received is not stamped' );
+    ok( !$invoice->discard_changes->closedate, 'Invoice remains open' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Second check-in does not overwrite received' => sub {
+    plan tests => 1;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+
+    my $item = build_on_order_item( $library, $invoice );
+
+    AddReturn( $item->barcode, $library->branchcode );
+    Koha::Acquisition::Order::Items->find( { itemnumber => $item->itemnumber } )
+        ->update( { received => '2026-01-01 10:00:00' } );
+
+    AddReturn( $item->barcode, $library->branchcode );
+    is( received_for($item), '2026-01-01 10:00:00', 'received is unchanged' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Failure in the receipt hook does not abort check-in' => sub {
+    plan tests => 2;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'AcqCreateItem',              'ordering' );
+    t::lib::Mocks::mock_preference( 'AutoCloseInvoicesOnCheckin', 1 );
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+
+    my $invoice = $builder->build_object( { class => 'Koha::Acquisition::Invoices', value => { closedate => undef } } );
+
+    my $item = build_on_order_item( $library, $invoice );
+
+    my $module = Test::MockModule->new('Koha::Acquisition::Order::Item');
+    $module->mock( 'order', sub { die "Simulated DB failure\n"; } );
+
+    my ( undef, $messages ) = eval { AddReturn( $item->barcode, $library->branchcode ) };
+    is( $@, q{}, 'AddReturn does not die' );
+    ok( $messages->{NotIssued}, 'Check-in completed' );
 
     $schema->storage->txn_rollback;
 };
