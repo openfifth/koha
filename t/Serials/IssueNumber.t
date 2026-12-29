@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 10;
+use Test::More tests => 11;
 use Test::Warn;
 use Test::NoWarnings;
 use Test::Exception;
@@ -47,3 +47,5 @@ is( C4::Serials::issue_number( $dt, 'week' ), 37, '2022-09-17 is the week #37 of
 is( C4::Serials::issue_number( $dt, 'month' ), 9, '2022-09-17 is the ninth month of the year' );
 
 is( C4::Serials::issue_number( $dt, 'foo' ), 0, 'issue_number return 0 for others issue type' );
+
+is( C4::Serials::issue_number( $dt, undef ), 0, 'An irregular frequency has no unit' );

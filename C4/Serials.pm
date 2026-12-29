@@ -2871,6 +2871,9 @@ sub issue_number {
         Koha::Exceptions::WrongParameter->throw("Date passed to issue_number is not a valid DateTime object");
     }
 
+    # Irregular frequencies have no unit
+    return 0 unless $issue_type;
+
     if ( $issue_type eq 'day' ) {
         return $date->dow;
     }
