@@ -339,14 +339,15 @@ sub redirect_add_subscription {
         $enddate = $subscription->guess_enddate;
     }
     my $subscriptionid = NewSubscription(
-        $auser,                     $branchcode,  $aqbooksellerid, $cost, $aqbudgetid, $biblionumber,
-        $startdate,                 $periodicity, $numberlength,   $weeklength,
-        $monthlength,               $lastvalue1,  $innerloop1,     $lastvalue2, $innerloop2,
-        $lastvalue3,                $innerloop3,  $status,         $notes,      $letter, $firstacquidate,
-        join( ";", @irregularity ), join( ';', @permanent_irregularity ), $numberpattern, $locale, $callnumber,
-        $manualhistory,             $internalnotes,                       $serialsadditems,
-        $staffdisplaycount,         $opacdisplaycount,                    $graceperiod, $location, $enddate,
-        $skip_serialseq,            $itemtype, $previousitemtype, $mana_id, $ccode, $published_on_template
+        $auser,                     $branchcode,       $aqbooksellerid, $cost, $aqbudgetid, $biblionumber,
+        $startdate,                 $periodicity,      $numberlength,   $weeklength,
+        $monthlength,               $lastvalue1,       $innerloop1,     $lastvalue2, $innerloop2,
+        $lastvalue3,                $innerloop3,       $status,         $notes, $letter, $firstacquidate,
+        join( ";", @irregularity ), $numberpattern,    $locale,         $callnumber,
+        $manualhistory,             $internalnotes,    $serialsadditems,
+        $staffdisplaycount,         $opacdisplaycount, $graceperiod, $location, $enddate,
+        $skip_serialseq,            $itemtype,         $previousitemtype, $mana_id, $ccode, $published_on_template,
+        join( ';', @permanent_irregularity )
     );
     if (    ( C4::Context->preference('Mana') == 1 )
         and ( grep { $_ eq "subscription" } split( /,/, C4::Context->preference('AutoShareWithMana') ) ) )
@@ -467,14 +468,15 @@ sub redirect_mod_subscription {
     }
 
     ModSubscription(
-        $auser,            $branchcode,     $aqbooksellerid,            $cost, $aqbudgetid, $startdate,
-        $periodicity,      $firstacquidate, join( ";", @irregularity ), join( ';', @permanent_irregularity ),
+        $auser,            $branchcode,     $aqbooksellerid, $cost, $aqbudgetid, $startdate,
+        $periodicity,      $firstacquidate, join( ";", @irregularity ),
         $numberpattern,    $locale,         $numberlength,     $weeklength, $monthlength, $lastvalue1,
         $innerloop1,       $lastvalue2,     $innerloop2,       $lastvalue3, $innerloop3,
         $status,           $biblionumber,   $callnumber,       $notes,      $letter,
         $manualhistory,    $internalnotes,  $serialsadditems,  $staffdisplaycount,
         $opacdisplaycount, $graceperiod,    $location,         $enddate, $subscriptionid,
-        $skip_serialseq,   $itemtype,       $previousitemtype, $mana_id, $ccode, $published_on_template
+        $skip_serialseq,   $itemtype,       $previousitemtype, $mana_id, $ccode, $published_on_template,
+        join( ';', @permanent_irregularity )
     );
 
     my @additional_fields =
