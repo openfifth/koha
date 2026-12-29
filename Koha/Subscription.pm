@@ -290,6 +290,29 @@ sub guess_irregularities {
     return @irregularities;
 }
 
+=head3 guess_renewal_enddate
+
+    my $enddate = $subscription->guess_renewal_enddate;
+
+Return the end date the subscription would have if renewed for the same length
+from its current end date, or undef if it has none. The object is not changed.
+
+=cut
+
+sub guess_renewal_enddate {
+    my ($self) = @_;
+
+    return unless $self->enddate;
+
+    my $renewed = Koha::Subscription->new(
+        {
+            startdate => $self->enddate,
+            map { $_ => $self->$_ } qw( periodicity numberlength weeklength monthlength )
+        }
+    );
+    return $renewed->guess_enddate;
+}
+
 =head2 guess_enddate
 
 my $enddate = $subscription->guess_enddate;
@@ -307,6 +330,7 @@ sub guess_enddate {
 
     if ( $numberlength != 0 ) {
         my $frequency = GetSubscriptionFrequency( $self->periodicity );
+        return unless $frequency && $frequency->{unit};
         if ( $frequency->{'unit'} eq 'day' ) {
             ( $year, $month, $day ) = Add_Delta_Days(
                 split( /-/, $startdate ),

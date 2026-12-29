@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 8;
+use Test::More tests => 9;
 use Test::NoWarnings;
 use t::lib::TestBuilder;
 
@@ -454,6 +454,24 @@ subtest 'guess_irregularities() with gaps still ahead in the current period' => 
         [ $subscription->guess_irregularities ], [ 7, 8, 19, 20 ],
         'July and August of both years are marked, whatever is already stored'
     );
+};
+
+subtest 'guess_renewal_enddate() tests' => sub {
+
+    plan tests => 4;
+
+    my $subscription = build_monthly_subscription(
+        irregularity           => '',
+        permanent_irregularity => '',
+        next_expected          => '2017-04-01',
+    );
+
+    is( $subscription->guess_renewal_enddate,       '2019-12-01', 'Renewal runs from the current end date' );
+    is( $subscription->startdate,                   '2018-01-01', 'The object is not changed' );
+    is( $subscription->get_from_storage->startdate, '2018-01-01', 'Nothing is written' );
+
+    $subscription->enddate(undef);
+    is( $subscription->guess_renewal_enddate, undef, 'No end date, nothing to guess from' );
 };
 
 $schema->storage->txn_rollback;

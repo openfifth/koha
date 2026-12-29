@@ -163,16 +163,7 @@ if ( $op eq "cud-renew" ) {
     my $subscription_o = Koha::Subscriptions->find( $subscription->{subscriptionid} );
     my $lengthtype     = $subscription_o->lengthtype;
     my $nextexpected   = GetNextExpected($subscriptionid);
-    $subscription_o->update(
-        {
-            startdate    => $subscription->{enddate},
-            periodicity  => $subscription->{periodicity},
-            weeklength   => $subscription->{weeklength},
-            monthlength  => $subscription->{monthlength},
-            numberlength => $subscription->{numberlength}
-        }
-    );
-    my $enddate = $subscription_o->guess_enddate;
+    my $enddate        = $subscription_o->guess_renewal_enddate;
 
     my $sub_length;
     foreach my $length_unit (qw(numberlength weeklength monthlength)) {
