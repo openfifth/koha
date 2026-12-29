@@ -679,6 +679,25 @@
                                     <span class="label updated">Last updated:</span>
                                     [% request.updated | $KohaDates  with_hours => 1 %]
                                 </li>
+                                [% IF request.source %]
+                                    <li class="source">
+                                        <span class="label source">Source:</span>
+                                        [% SWITCH request.source %]
+                                        [% CASE 'opac' %]
+                                            <span>OPAC</span>
+                                        [% CASE 'intranet' %]
+                                            <span>Staff interface</span>
+                                        [% CASE 'api' %]
+                                            <span>API</span>
+                                        [% CASE 'cron' %]
+                                            <span>Cron</span>
+                                        [% CASE 'commandline' %]
+                                            <span>Command line</span>
+                                        [% CASE %]
+                                            <span>[% request.source | html %]</span>
+                                        [% END %]
+                                    </li>
+                                [% END %]
                                 [% type = request.get_type %]
                                 [% IF type %]
                                     <li class="medium">
