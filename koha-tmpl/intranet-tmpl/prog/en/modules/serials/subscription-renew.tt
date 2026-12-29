@@ -146,10 +146,9 @@
                             <textarea name="note" id="note" rows="5" cols="50"></textarea>
                         </li>
                     [% END %]
-
-                    <li id="displayexample"></li>
                 </ol>
             </fieldset>
+            <fieldset id="displayexample"></fieldset>
             <nav class="navbar navbar-default fixed-bottom">
                 <div class="container-fluid">
                     <fieldset class="action">

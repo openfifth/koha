@@ -20,12 +20,14 @@
 [% END %]
 
 [% FOREACH day IN daily_choice %]
-    [% IF permanent_irreg.grep( '^' _ day.value _ '$' ).size %]
-        <input type="checkbox" name="permanent_irregularity" id="[% day.name | html %]" data-dow="[% day.value | html %]" value="[% day.value | html %]" class="skip" checked="checked" />
-    [% ELSE %]
-        <input type="checkbox" name="permanent_irregularity" id="[% day.name | html %]" data-dow="[% day.value | html %]" value="[% day.value | html %]" class="skip" />
-    [% END %]
-    <label for="[% day.name | html %]" class="inline">[% PROCESS days d=day.name %]</label>
+    <span class="text-nowrap me-3">
+        [% IF permanent_irreg.grep( '^' _ day.value _ '$' ).size %]
+            <input type="checkbox" name="permanent_irregularity" id="[% day.name | html %]" data-dow="[% day.value | html %]" value="[% day.value | html %]" class="skip" checked="checked" />
+        [% ELSE %]
+            <input type="checkbox" name="permanent_irregularity" id="[% day.name | html %]" data-dow="[% day.value | html %]" value="[% day.value | html %]" class="skip" />
+        [% END %]
+        <label for="[% day.name | html %]" class="inline text-nowrap">[% PROCESS days d=day.name %]</label>
+    </span>
 [% END %]
 <p>
     <em>Check days in the above list in order to keep them unpublished throughout upcoming renewals (permanent irregularities).</em>

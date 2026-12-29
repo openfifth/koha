@@ -30,12 +30,14 @@
 [% END %]
 
 [% FOREACH month IN monthly_choice %]
-    [% IF permanent_irreg.grep( '^' _ month.value _ '$' ).size %]
-        <input type="checkbox" name="permanent_irregularity" id="[% month.name | html %]" data-dow="[% month.value | html %]" value="[% month.value | html %]" class="skip" checked="checked" />
-    [% ELSE %]
-        <input type="checkbox" name="permanent_irregularity" id="[% month.name | html %]" data-dow="[% month.value | html %]" value="[% month.value | html %]" class="skip" />
-    [% END %]
-    <label for="[% month.name | html %]" class="inline">[% PROCESS months m=month.name %]</label>
+    <span class="text-nowrap me-3">
+        [% IF permanent_irreg.grep( '^' _ month.value _ '$' ).size %]
+            <input type="checkbox" name="permanent_irregularity" id="[% month.name | html %]" data-dow="[% month.value | html %]" value="[% month.value | html %]" class="skip" checked="checked" />
+        [% ELSE %]
+            <input type="checkbox" name="permanent_irregularity" id="[% month.name | html %]" data-dow="[% month.value | html %]" value="[% month.value | html %]" class="skip" />
+        [% END %]
+        <label for="[% month.name | html %]" class="inline text-nowrap">[% PROCESS months m=month.name %]</label>
+    </span>
 [% END %]
 <p>
     <em>Check months in the above list in order to keep them unpublished throughout upcoming renewals (permanent irregularities).</em>
