@@ -268,7 +268,7 @@ sub get_request_logs {
             module => 'ILL',
             object => $request->id
         },
-        { order_by => { -desc => "timestamp" } }
+        { order_by => [ { -desc => "timestamp" }, { -desc => "action_id" } ] }
     )->unblessed;
 
     # Populate a lookup table for all ILL notice types
