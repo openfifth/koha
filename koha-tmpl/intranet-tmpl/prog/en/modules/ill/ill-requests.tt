@@ -835,6 +835,17 @@
                         </div>
                     </div>
 
+                    [% SET displayed_logs = request.displayed_logs %]
+                    [% IF displayed_logs.size > 0 %]
+                        <div id="displayed_logs" class="page-section">
+                            <h3>Messages</h3>
+                            [% FOREACH log IN displayed_logs %]
+                                [% tpl = log.template %]
+                                [% INCLUDE $tpl log=log %]
+                            [% END %]
+                        </div>
+                    [% END %]
+
                     <div class="page-section">
                         <h3>[% request.illcomments.count | html %] comments</h3>
                         [% IF request.illcomments.count && request.illcomments.count > 0 %]

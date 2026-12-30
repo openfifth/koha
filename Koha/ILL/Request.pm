@@ -238,6 +238,34 @@ sub logs {
     return $logger->get_request_logs($self);
 }
 
+=head3 displayed_logs
+
+    my $logs = $request->displayed_logs;
+
+Returns an arrayref with the logs that are always displayed when managing the request, newest first.
+These are the ones backends name in their I<log_actions_to_display> capability, which returns an
+arrayref of log actions. Each log is checked against the backend it was made from.
+
+=cut
+
+sub displayed_logs {
+    my ($self) = @_;
+
+    my $actions = {};
+    my @displayed;
+    foreach my $log ( @{ $self->logs } ) {
+        my $origin = $log->{info}->{log_origin};
+        next if !$origin || $origin eq 'core';
+
+        $actions->{$origin} //=
+            Koha::ILL::Request->new->load_backend($origin)->_backend_capability('log_actions_to_display') || [];
+
+        push @displayed, $log if grep { $_ eq $log->{action} } @{ $actions->{$origin} };
+    }
+
+    return \@displayed;
+}
+
 =head3 patron
 
     my $patron = $request->patron;
