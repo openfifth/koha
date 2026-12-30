@@ -3037,8 +3037,9 @@ sub ModBiblioMarc {
 
     my $m_rs = Koha::Biblio::Metadatas->find($metadata) // Koha::Biblio::Metadata->new($metadata);
 
+    # Command line and cron scripts have a userenv, but no user to record
     my $userenv = C4::Context->userenv;
-    if ($userenv) {
+    if ( $userenv && defined $userenv->{number} ) {
         my $borrowernumber = $userenv->{number};
         my $borrowername   = join ' ', map { $_ // q{} } @$userenv{qw(firstname surname)};
         unless ( $m_rs->in_storage ) {

@@ -905,7 +905,7 @@ subtest 'DelBiblio' => sub {
 };
 
 subtest 'MarcFieldForCreatorAndModifier' => sub {
-    plan tests => 8;
+    plan tests => 12;
 
     t::lib::Mocks::mock_preference( 'MarcFieldForCreatorId',    '998$a' );
     t::lib::Mocks::mock_preference( 'MarcFieldForCreatorName',  '998$b' );
@@ -932,6 +932,19 @@ subtest 'MarcFieldForCreatorAndModifier' => sub {
     is( $record->subfield( '998', 'b' ), 'John Doe', '998$b = John Doe' );
     is( $record->subfield( '998', 'c' ), 321,        '998$c = 321' );
     is( $record->subfield( '998', 'd' ), 'Jane Doe', '998$d = Jane Doe' );
+
+    # Command line and cron scripts have a userenv without a borrowernumber
+    $c4_context->mock( 'userenv', sub { return { number => undef, firstname => 'CLI', surname => 'CLI' }; } );
+    C4::Biblio::ModBiblio( $record, $biblionumber, '' );
+
+    $record = $biblio->get_from_storage->metadata->record;
+    is( $record->subfield( '998', 'c' ), 321,        'A script does not replace the modifier id' );
+    is( $record->subfield( '998', 'd' ), 'Jane Doe', 'A script does not replace the modifier name' );
+
+    my ($script_biblionumber) = C4::Biblio::AddBiblio( MARC::Record->new(), '' );
+    $record = Koha::Biblios->find($script_biblionumber)->metadata->record;
+    is( $record->subfield( '998', 'b' ), undef, 'A script is not recorded as creator' );
+    is( $record->subfield( '998', 'd' ), undef, 'A script is not recorded as modifier' );
 };
 
 subtest 'ModBiblio called from linker test' => sub {
