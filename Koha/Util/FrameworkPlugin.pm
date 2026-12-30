@@ -23,8 +23,15 @@ package Koha::Util::FrameworkPlugin;
 use Modern::Perl;
 use base 'Exporter';
 
+use C4::Biblio qw( GetMarcFromKohaField );
+use C4::Context;
+use Koha::AuthorisedValues;
+use Koha::Database;
+use Koha::ItemTypes;
+use Koha::MarcSubfieldStructures;
+
 BEGIN {
-    our @EXPORT_OK = qw( wrapper date_entered biblio_008 );
+    our @EXPORT_OK = qw( wrapper date_entered biblio_008 biblio_itemtype_filter );
 }
 
 use constant DEFAULT_008_POS_6_39 => 'b        |||||||| |||| 00| 0 eng d';
@@ -49,6 +56,58 @@ sub wrapper {
     return "pipe"     if $str eq "|";
     return "dblpipe"  if $str eq "||";
     return $str;
+}
+
+=head2 biblio_itemtype_filter
+
+    my $filter = biblio_itemtype_filter();
+
+Describes how to filter a catalogue search on biblioitems.itemtype, following
+the authorised value category mapped to it in the default framework.
+
+Returns a hashref with the search C<index> and the C<options>, each with an
+C<itemtype> and a C<description>. Returns undef when the values come from
+another category and the search engine does not index the mapped subfield.
+
+=cut
+
+sub biblio_itemtype_filter {
+    my ( $tag, $subfield ) = GetMarcFromKohaField('biblioitems.itemtype');
+    my $mapping =
+        $tag
+        ? Koha::MarcSubfieldStructures->search( { frameworkcode => '', tagfield => $tag, tagsubfield => $subfield } )
+        ->next
+        : undef;
+    my $category = $mapping ? $mapping->authorised_value : undef;
+
+    if ( !$category || $category eq 'itemtypes' ) {
+        return {
+            index   => 'mc-itemtype',
+            options => [
+                map { { itemtype => $_->itemtype, description => $_->description } } Koha::ItemTypes->search->as_list
+            ],
+        };
+    }
+
+    return unless C4::Context->preference('SearchEngine') eq 'Elasticsearch';
+
+    my $search_field = Koha::Database->new->schema->resultset('SearchMarcToField')->search(
+        {
+            'search_marc_map.index_name' => 'biblios',
+            'search_marc_map.marc_type'  => lc C4::Context->preference('marcflavour'),
+            'search_marc_map.marc_field' => "$tag$subfield",
+        },
+        { join => [ 'search_marc_map', 'search_field' ], order_by => 'search_field.name', rows => 1 }
+    )->first;
+    return unless $search_field;
+
+    return {
+        index   => $search_field->search_field->name,
+        options => [
+            map { { itemtype => $_->authorised_value, description => $_->lib } }
+                Koha::AuthorisedValues->search( { category => $category }, { order_by => 'lib' } )->as_list
+        ],
+    };
 }
 
 =head2 date_entered

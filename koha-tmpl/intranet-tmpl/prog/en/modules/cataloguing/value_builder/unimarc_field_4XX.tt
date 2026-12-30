@@ -27,13 +27,15 @@
                     <input type="hidden" name="op" value="do_search" />
                     <label class="label100" for="searchbox">Any word</label>
                     <input type="text" name="search" id="searchbox" size="35" /><br />
-                    <label for="itypeloop">Item type:</label>
-                    <select name="itype" id="itypeloop">
-                        <option value="">All item types</option>
-                        [% FOREACH itypeloo IN itypeloop %]
-                            <option value="[% itypeloo.itemtype | html %]">[% itypeloo.description | html %]</option>
-                        [% END %]
-                    </select>
+                    [% IF itemtype_filter %]
+                        <label for="itypeloop">Item type:</label>
+                        <select name="itype" id="itypeloop">
+                            <option value="">All item types</option>
+                            [% FOREACH itypeloo IN itemtype_filter.options %]
+                                <option value="[% itypeloo.itemtype | html %]">[% itypeloo.description | html %]</option>
+                            [% END %]
+                        </select>
+                    [% END %]
                 </p>
                 <p>
                     <input type="submit" class="btn btn-primary" value="Start search" />

@@ -31,7 +31,7 @@ use C4::Output qw( output_html_with_http_headers );
 use C4::Biblio qw( TransformMarcToKoha );
 
 use Koha::Biblios;
-use Koha::ItemTypes;
+use Koha::Util::FrameworkPlugin qw( biblio_itemtype_filter );
 
 use Koha::SearchEngine;
 use Koha::SearchEngine::Search;
@@ -323,8 +323,9 @@ sub plugin {
         my $startfrom      = $query->param('startfrom');
         my $resultsperpage = $query->param('resultsperpage') || 20;
         my $orderby;
-        my $op = 'AND';
-        $search = 'kw:' . $search . " $op mc-itemtype:" . $itype if $itype;
+        my $op     = 'AND';
+        my $filter = $itype ? biblio_itemtype_filter() : undef;
+        $search = 'kw:' . $search . " $op $filter->{index}:" . $itype if $filter;
         my $searcher = Koha::SearchEngine::Search->new( { index => $Koha::SearchEngine::BIBLIOS_INDEX } );
         my ( $errors, $results, $total_hits ) =
             $searcher->simple_search_compat( $search, $startfrom * $resultsperpage, $resultsperpage );
@@ -460,12 +461,12 @@ sub plugin {
             }
         );
 
-        my @itemtypes = Koha::ItemTypes->search->as_list;
+        my $itemtype_filter = biblio_itemtype_filter();
 
         $template->param(    #classlist => $classlist,
-            itypeloop => \@itemtypes,
-            index     => scalar $query->param('index'),
-            Search    => 1,
+            itemtype_filter => $itemtype_filter,
+            index           => scalar $query->param('index'),
+            Search          => 1,
         );
     }
     output_html_with_http_headers $query, $cookie, $template->output;
