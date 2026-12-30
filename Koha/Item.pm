@@ -103,6 +103,13 @@ sub store {
 
     $self->barcode( C4::Circulation::barcodedecode( $self->barcode ) );
 
+    if ( defined $self->itemcallnumber && C4::Context->preference('StripWhitespaceChars') ) {
+        my $call_number = $self->itemcallnumber;
+        $call_number =~ s/[\t\n\r]+/ /g;
+        $call_number =~ s/^\s+|\s+$//g;
+        $self->itemcallnumber($call_number);
+    }
+
     my $today  = dt_from_string;
     my $action = 'create';
 

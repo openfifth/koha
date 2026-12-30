@@ -21,7 +21,7 @@ use Modern::Perl;
 use utf8;
 
 use Test::NoWarnings;
-use Test::More tests => 42;
+use Test::More tests => 43;
 use Test::Exception;
 use Test::MockModule;
 use Test::Warn;
@@ -188,6 +188,28 @@ subtest '_status() tests' => sub {
     }
 
     t::lib::Mocks::mock_preference( 'UseRecalls', 0 );
+    $schema->storage->txn_rollback;
+};
+
+subtest 'store() call number whitespace' => sub {
+
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    my $call_number = " \tQA 76.73\r\n\tP47 ";
+
+    t::lib::Mocks::mock_preference( 'StripWhitespaceChars', 1 );
+    my $item = $builder->build_sample_item( { itemcallnumber => $call_number } );
+    is( $item->get_from_storage->itemcallnumber, 'QA 76.73 P47', 'Trimmed, line breaks and tabs become a space' );
+
+    $item->itemcallnumber(undef)->store;
+    is( $item->get_from_storage->itemcallnumber, undef, 'An empty call number stays undefined' );
+
+    t::lib::Mocks::mock_preference( 'StripWhitespaceChars', 0 );
+    $item->itemcallnumber($call_number)->store;
+    is( $item->get_from_storage->itemcallnumber, $call_number, 'Untouched when the preference is off' );
+
     $schema->storage->txn_rollback;
 };
 
