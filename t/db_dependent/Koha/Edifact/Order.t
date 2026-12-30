@@ -20,7 +20,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 6;
+use Test::More tests => 7;
 
 use Koha::Edifact::Order;
 
@@ -275,6 +275,47 @@ subtest 'order_line() tests' => sub {
             . "+000.102:LSM" . "'",
         'GIR segment added for second item and contains item ccode data'
     );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'order_line() LIN article number without a quoted line item id' => sub {
+
+    plan tests => 4;
+
+    $schema->storage->txn_begin;
+
+    my $lin_for = sub {
+        my (%identifiers) = @_;
+        my $biblio = $builder->build_sample_biblio();
+        $biblio->biblioitem->update( { ean => undef, isbn => undef, issn => undef, %identifiers } );
+        my $order = $builder->build_object(
+            {
+                class => 'Koha::Acquisition::Orders',
+                value => { biblionumber => $biblio->biblionumber, quantity => 1, line_item_id => undef }
+            }
+        );
+        my $vendor = $builder->build(
+            { source => 'VendorEdiAccount', value => { vendor_id => $order->basket->bookseller->id } } );
+        my $ean       = $builder->build( { source => 'EdifactEan' } );
+        my $edi_order = Koha::Edifact::Order->new(
+            {
+                orderlines => [ $schema->resultset('Aqorder')->find( $order->ordernumber ) ],
+                vendor     => $schema->resultset('VendorEdiAccount')->find( $vendor->{id} ),
+                ean        => $schema->resultset('EdifactEan')->find( $ean->{ee_id} ),
+            }
+        );
+        $edi_order->order_line( 1, $schema->resultset('Aqorder')->find( $order->ordernumber ) );
+        return $edi_order->{segs}->[0];
+    };
+
+    is( $lin_for->( ean => '9780000000019' ), "LIN+1++9780000000019:EN'", 'EAN is used' );
+    is(
+        $lin_for->( isbn => '978-0-00-000000-2 (hbk) | 0000000000' ), "LIN+1++9780000000002:EN'",
+        'ISBN-13 is used, without hyphens or notes'
+    );
+    is( $lin_for->( isbn => '0000000000' ), "LIN+1'", 'A 10 digit ISBN is not labelled EN' );
+    is( $lin_for->(),                       "LIN+1'", 'No identifier, no article number' );
 
     $schema->storage->txn_rollback;
 };

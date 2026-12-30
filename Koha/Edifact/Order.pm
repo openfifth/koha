@@ -366,9 +366,10 @@ sub order_line {
     my $biblioitem   = $biblioitems[0];    # makes the assumption there is 1 only
                                            # or else all have same details
 
-    my $id_string = $orderline->line_item_id;
+    # The article number is the one the vendor quoted, else the EAN or ISBN-13
+    my $id_string = $orderline->line_item_id || _article_number($biblioitem);
 
-    # LIN line-number in msg :: if we had a 13 digit ean we could add
+    # LIN line-number in msg
     $self->add_seg( lin_segment( $linenumber, $id_string ) );
 
     # PIA isbn or other id
@@ -674,6 +675,18 @@ sub lin_segment {
     return "LIN+$line_number$item_number_id$seg_terminator";
 }
 
+sub _article_number {
+    my $biblioitem = shift;
+
+    # Both columns can hold several values separated by pipes, with hyphens and notes
+    for my $value ( map { split /\|/, $_ // q{} } $biblioitem->ean, $biblioitem->isbn ) {
+        ( my $compact = $value ) =~ s/[\s-]//g;
+        return $1 if $compact =~ /^(\d{13})(?!\d)/;
+    }
+
+    return q{};
+}
+
 sub additional_product_id {
     my $isbn_field = shift;
     my ( $product_id, $product_code );
@@ -892,6 +905,10 @@ Make handling of GIR segments more customizable
 
     Adds a LIN segment consisting of the line number and the ean number
     if the passed isbn is valid
+
+=head2 _article_number
+
+Returns the first 13 digit EAN or ISBN of a biblioitem, or an empty string.
 
 =head2 additional_product_id
 
