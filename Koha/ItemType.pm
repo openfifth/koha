@@ -18,9 +18,12 @@ package Koha::ItemType;
 use Modern::Perl;
 
 use C4::Koha qw( getitemtypeimagelocation );
+use C4::Context;
 use C4::Languages;
 use Koha::Caches;
 use Koha::Database;
+use Koha::MarcSubfieldStructures;
+use List::Util qw( all );
 use Koha::CirculationRules;
 use Koha::Localizations;
 
@@ -139,17 +142,40 @@ sub translated_descriptions {
 
 =head3 can_be_deleted
 
-my $can_be_deleted = Koha::ItemType->can_be_deleted();
+    my $can_be_deleted = $item_type->can_be_deleted;
 
-Counts up the number of biblioitems and items with itemtype (code) and hands back the combined number of biblioitems and items with the itemtype
+Returns true if neither items nor bibliographic records use this item type.
+
+Bibliographic records are not counted when item types are set on items
+(item-level_itypes) and biblioitems.itemtype is filled from a different list.
 
 =cut
 
 sub can_be_deleted {
-    my ($self)         = @_;
-    my $nb_items       = Koha::Items->search( { itype => $self->itemtype } )->count;
-    my $nb_biblioitems = Koha::Biblioitems->search( { itemtype => $self->itemtype } )->count;
+    my ($self) = @_;
+    my $nb_items = Koha::Items->search( { itype => $self->itemtype } )->count;
+    my $nb_biblioitems =
+        _biblio_itemtypes_use_another_list()
+        ? 0
+        : Koha::Biblioitems->search( { itemtype => $self->itemtype } )->count;
     return $nb_items + $nb_biblioitems == 0 ? 1 : 0;
+}
+
+=head3 _biblio_itemtypes_use_another_list
+
+True if biblioitems.itemtype cannot hold item types: item types are set on
+items, and every framework mapping it uses another authorised value category.
+
+=cut
+
+sub _biblio_itemtypes_use_another_list {
+    return 0 unless C4::Context->preference('item-level_itypes');
+
+    my @categories =
+        map { $_->authorised_value }
+        Koha::MarcSubfieldStructures->search( { kohafield => 'biblioitems.itemtype' } )->as_list;
+
+    return @categories && all { $_ && $_ ne 'itemtypes' } @categories;
 }
 
 =head3 may_article_request

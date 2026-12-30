@@ -20,7 +20,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 19;
+use Test::More tests => 20;
 
 use t::lib::Mocks;
 use t::lib::TestBuilder;
@@ -31,6 +31,7 @@ use Koha::Libraries;
 use Koha::Database;
 use Koha::DateUtils qw(dt_from_string);
 use Koha::Items;
+use Koha::MarcSubfieldStructures;
 
 BEGIN {
     use_ok('Koha::ItemType');
@@ -142,6 +143,35 @@ is(
     $item_type->can_be_deleted, 1,
     'The item type that was being used by the removed item and biblioitem can now be deleted'
 );
+
+subtest 'can_be_deleted() with biblio item types from another value list' => sub {
+
+    plan tests => 5;
+
+    my $item_type = $builder->build_object( { class => 'Koha::ItemTypes' } );
+    $builder->build_sample_biblio( { itemtype => $item_type->itemtype } );
+
+    $schema->resultset('AuthorisedValueCategory')->find_or_create( { category_name => 'DOCTYPE' } );
+    my $mappings = Koha::MarcSubfieldStructures->search( { kohafield => 'biblioitems.itemtype' } );
+    $mappings->update( { authorised_value => 'DOCTYPE' } );
+
+    t::lib::Mocks::mock_preference( 'item-level_itypes', 1 );
+    is( $item_type->can_be_deleted, 1, 'Biblio values from another list do not block deletion' );
+
+    t::lib::Mocks::mock_preference( 'item-level_itypes', 0 );
+    is( $item_type->can_be_deleted, 0, 'Counted when item types are set at biblio level' );
+
+    t::lib::Mocks::mock_preference( 'item-level_itypes', 1 );
+    $mappings->reset->next->update( { authorised_value => 'itemtypes' } );
+    is( $item_type->can_be_deleted, 0, 'Counted when any framework uses the item types list' );
+
+    $mappings->update( { authorised_value => undef } );
+    is( $item_type->can_be_deleted, 0, 'Counted when a mapping has no value list' );
+
+    $mappings->update( { authorised_value => 'DOCTYPE' } );
+    $builder->build_sample_item( { itype => $item_type->itemtype } );
+    is( $item_type->can_be_deleted, 0, 'Items always block deletion' );
+};
 
 subtest 'image_location' => sub {
     plan tests => 3;
