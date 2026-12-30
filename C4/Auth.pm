@@ -1225,7 +1225,7 @@ sub checkauth {
                     # launch a sequence to check if we have a ip for the branch, i
                     # if we have one we replace the branchcode of the userenv by the branch bound in the ip.
 
-                    my $ip = $ENV{'REMOTE_ADDR'};
+                    my $ip = $ENV{'REMOTE_ADDR'} // q{};
 
                     # if they specify at login, use that
                     my $patron = Koha::Patrons->find( { userid => $userid } );
@@ -1760,7 +1760,7 @@ sub check_api_auth {
                     }
                 }
 
-                my $ip = $ENV{'REMOTE_ADDR'};
+                my $ip = $ENV{'REMOTE_ADDR'} // q{};
 
                 # if they specify at login, use that
                 if ( $query->param('branch') ) {

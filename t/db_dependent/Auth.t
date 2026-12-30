@@ -7,7 +7,7 @@ use CGI qw ( -utf8 );
 use Test::MockObject;
 use Test::MockModule;
 use List::MoreUtils qw/all any none/;
-use Test::More tests => 24;
+use Test::More tests => 25;
 use Test::NoWarnings;
 use Test::Warn;
 use t::lib::Mocks;
@@ -506,6 +506,27 @@ subtest 'checkauth() tests' => sub {
         );
 
     };
+};
+
+subtest 'check_api_auth() with branchip and no REMOTE_ADDR' => sub {
+
+    plan tests => 2;
+
+    my $password = 'AbcdEFG123';
+    my $library  = $builder->build_object( { class => 'Koha::Libraries', value => { branchip => '10.0.0.1' } } );
+    my $patron   = $builder->build_object( { class => 'Koha::Patrons',   value => { flags    => 1 } } );
+    $patron->set_password( { password => $password, skip_validation => 1 } );
+
+    local $ENV{REMOTE_ADDR};
+    delete $ENV{REMOTE_ADDR};
+
+    my $query = CGI->new( { login_userid => $patron->userid, login_password => $password } );
+    my $status;
+    warnings_are { ($status) = C4::Auth::check_api_auth( $query, { catalogue => 1 } ) } [],
+        'No warning when the client address is unknown';
+    is( $status, 'ok', 'Login still succeeds' );
+
+    $library->delete;
 };
 
 subtest 'no_set_userenv parameter tests' => sub {
