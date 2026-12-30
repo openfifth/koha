@@ -23,9 +23,10 @@ use MARC::Record;
 use Koha::MetadataRecord::Authority;
 
 use Test::NoWarnings;
-use Test::More tests => 5;
+use Test::More tests => 6;
 use Test::MockModule;
 use Test::MockObject;
+use t::lib::Mocks;
 
 BEGIN {
     use_ok('Koha::RecordProcessor');
@@ -111,4 +112,36 @@ subtest "EmbedSeeFromHeadings should skip holdings fields" => sub {
     my $result = $processor->process($biblio_record);
 
     is_deeply( $result, $record_copy, 'Holdings fields not processed to introduce See-from heading' );
+};
+
+subtest 'UNIMARC see-from headings use the tag of the bibliographic field' => sub {
+
+    plan tests => 2;
+
+    t::lib::Mocks::mock_preference( 'marcflavour', 'UNIMARC' );
+
+    my $koha_authority = Test::MockModule->new('Koha::MetadataRecord::Authority');
+    $koha_authority->mock(
+        'get_from_authid',
+        sub {
+            my $auth_record = MARC::Record->new;
+            $auth_record->add_fields(
+                [ '001', '1234' ],
+                [ '250', ' ', ' ', a => 'Cooking' ],
+                [ '450', ' ', ' ', a => 'Cookery' ],
+            );
+            my $authority_object = Test::MockObject->new();
+            $authority_object->mock( 'record', sub { return $auth_record; } );
+            return $authority_object;
+        }
+    );
+
+    my $record = MARC::Record->new;
+    $record->add_fields( [ '606', ' ', ' ', a => 'Cooking', 9 => '1234' ] );
+
+    my $processed = Koha::RecordProcessor->new( { filters => ('EmbedSeeFromHeadings') } )->process($record);
+    my @fields    = grep { $_->indicator(1) eq 'z' } $processed->fields;
+
+    is( $fields[0]->tag,           '606',     'Embedded under the bibliographic tag, not 650' );
+    is( $fields[0]->subfield('a'), 'Cookery', 'With the see-from heading' );
 };

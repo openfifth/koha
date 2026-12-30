@@ -33,6 +33,7 @@ Filter to embed see from headings into MARC records.
 
 use strict;
 use warnings;
+use C4::Context;
 use Koha::MetadataRecord::Authority;
 use C4::Biblio qw( GetMarcFromKohaField );
 
@@ -70,6 +71,14 @@ sub filter {
     return $newrecord;
 }
 
+=head2 _processrecord
+
+    my $record = $self->_processrecord($record);
+
+Appends the see from headings to a single record and returns it.
+
+=cut
+
 sub _processrecord {
     my ( $self, $record ) = @_;
 
@@ -83,6 +92,10 @@ sub _processrecord {
     my @fields = $filter->fields($record);
 
 Retrieve the fields that would be embedded if the record were processed by the filter.
+
+For MARC21 the tag is built from the first digit of the bibliographic field and the
+last two digits of the authority field. UNIMARC authority and bibliographic tags do
+not correspond in that way, so the tag of the bibliographic field is used.
 Used during Elasticsearch indexing to give special treatment to these field (i.e. don't
 include in facets, sorting, or suggestion fields)
 
@@ -107,6 +120,8 @@ sub fields {
     my ($item_tag) = GetMarcFromKohaField("items.itemnumber");
     $item_tag ||= '';
 
+    my $is_unimarc = C4::Context->preference('marcflavour') eq 'UNIMARC';
+
     my @newfields;
     foreach my $field ( $record->fields() ) {
         next if $field->is_control_field();
@@ -120,7 +135,10 @@ sub fields {
         my $auth_marc  = $authority->record;
         my @authfields = $auth_marc->field(@auth_others);
         foreach my $authfield (@authfields) {
-            my $tag = substr( $field->tag(), 0, 1 ) . substr( $authfield->tag(), 1, 2 );
+            my $tag =
+                  $is_unimarc
+                ? $field->tag()
+                : substr( $field->tag(), 0, 1 ) . substr( $authfield->tag(), 1, 2 );
             next if MARC::Field->is_controlfield_tag($tag);
             my $newfield = MARC::Field->new(
                 $tag,
