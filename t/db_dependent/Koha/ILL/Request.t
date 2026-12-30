@@ -20,9 +20,13 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 11;
+use Test::More tests => 12;
 use Test::MockModule;
+use Test::MockObject;
 
+use JSON qw( to_json );
+
+use Koha::ILL::Request::Logger;
 use Koha::ILL::Requests;
 
 use t::lib::Mocks;
@@ -440,6 +444,67 @@ subtest 'store() source tests' => sub {
         Koha::ILL::Request->new( { branchcode => $library->branchcode, backend => 'Standard', source => 'api' } )
         ->store;
     is( $request->get_from_storage->source, 'api', 'explicitly set source is kept' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'displayed_logs() tests' => sub {
+
+    plan tests => 5;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'IllLog', 1 );
+
+    my $capabilities = { Displays => ['SHOWN'], DisplaysNone => undef };
+    my $request_mock = Test::MockModule->new('Koha::ILL::Request');
+    $request_mock->mock(
+        'load_backend',
+        sub {
+            my ( $self, $name ) = @_;
+            my $backend = Test::MockObject->new;
+            $backend->mock( 'get_log_template_path', sub { return "$name/$_[1].tt" } );
+            $backend->mock(
+                'capabilities',
+                sub {
+                    my $actions = $capabilities->{$name};
+                    return $actions ? sub { return $actions } : undef;
+                }
+            );
+            $self->{_my_backend} = $backend;
+            return $self;
+        }
+    );
+
+    my $request = $builder->build_sample_ill_request;
+    my $logger  = Koha::ILL::Request::Logger->new;
+    my $log     = sub {
+        my ( $origin, $action, $text ) = @_;
+        $logger->log_something(
+            {
+                modulename   => 'ILL',
+                actionname   => $action,
+                objectnumber => $request->id,
+                infos        => to_json( { log_origin => $origin, text => $text } )
+            }
+        );
+    };
+
+    is_deeply( $request->displayed_logs, [], 'no logs' );
+
+    $log->( 'core',         'SHOWN',  'core' );
+    $log->( 'DisplaysNone', 'SHOWN',  'backend without the capability' );
+    $log->( 'Displays',     'HIDDEN', 'action not in the capability' );
+    is_deeply( $request->displayed_logs, [], 'only logs named by the backend they were made from are displayed' );
+
+    $log->( 'Displays', 'SHOWN', $_ ) for qw( first second third );
+    is_deeply(
+        [ map { $_->{info}->{text} } @{ $request->displayed_logs } ],
+        [qw( third second first )],
+        'newest first, including logs made in the same second'
+    );
+    is( $request->displayed_logs->[0]->{template}, 'Displays/SHOWN.tt', 'template of the backend is used' );
+    is( scalar @{ $request->logs },                6,                   'logs() still returns every log' );
 
     $schema->storage->txn_rollback;
 };
