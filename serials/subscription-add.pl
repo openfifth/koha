@@ -368,10 +368,8 @@ sub redirect_add_subscription {
 }
 
 sub redirect_mod_subscription {
-    my $subscriptionid         = $query->param('subscriptionid');
-    my @irregularity           = $query->multi_param('irregularity');
-    my @permanent_irregularity = $query->multi_param('permanent_irregularity');
-    my $auser                  = $query->param('user');
+    my $subscriptionid = $query->param('subscriptionid');
+    my $auser          = $query->param('user');
     my $librarian => scalar $query->param('librarian'),
         my $branchcode = $query->param('branchcode');
     my $cost           = $query->param('cost');
@@ -467,16 +465,30 @@ sub redirect_mod_subscription {
         $firstissuedate = $nextacquidate if ( $nextexpected->{isfirstissue} );
     }
 
+    my ( $irregularity, $permanent_irregularity ) =
+        Koha::Subscriptions->find($subscriptionid)->irregularities_from_form(
+        {
+            periodicity       => $periodicity,
+            firstacquidate    => $firstacquidate,
+            enddate           => $enddate,
+            preview           => scalar $query->param('irregularity_preview'),
+            previewed         => [ $query->multi_param('previewed_issue') ],
+            ticked            => [ $query->multi_param('irregularity') ],
+            offered_permanent => [ $query->multi_param('offered_permanent') ],
+            ticked_permanent  => [ $query->multi_param('permanent_irregularity') ],
+        }
+        );
+
     ModSubscription(
         $auser,            $branchcode,     $aqbooksellerid, $cost, $aqbudgetid, $startdate,
-        $periodicity,      $firstacquidate, join( ";", @irregularity ),
+        $periodicity,      $firstacquidate, $irregularity,
         $numberpattern,    $locale,         $numberlength,     $weeklength, $monthlength, $lastvalue1,
         $innerloop1,       $lastvalue2,     $innerloop2,       $lastvalue3, $innerloop3,
         $status,           $biblionumber,   $callnumber,       $notes,      $letter,
         $manualhistory,    $internalnotes,  $serialsadditems,  $staffdisplaycount,
         $opacdisplaycount, $graceperiod,    $location,         $enddate, $subscriptionid,
         $skip_serialseq,   $itemtype,       $previousitemtype, $mana_id, $ccode, $published_on_template,
-        join( ';', @permanent_irregularity )
+        $permanent_irregularity
     );
 
     my @additional_fields =

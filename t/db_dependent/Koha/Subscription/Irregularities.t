@@ -17,7 +17,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 10;
+use Test::More tests => 12;
 use Test::NoWarnings;
 use t::lib::TestBuilder;
 
@@ -504,6 +504,94 @@ subtest 'renewal_irregularities() tests' => sub {
         ],
         [5],
         'Unticking a permanent irregularity removes the issues it had marked'
+    );
+};
+
+subtest 'merge_permanent_irregularities() tests' => sub {
+
+    plan tests => 3;
+
+    my $subscription = build_monthly_subscription(
+        irregularity           => '',
+        permanent_irregularity => '1;30',
+        next_expected          => '2017-04-01',
+    );
+
+    is_deeply(
+        [ $subscription->merge_permanent_irregularities( { offered => [ 27 .. 36 ], ticked => [30] } ) ],
+        [ 1, 30 ],
+        'A stored value which was not offered is kept'
+    );
+    is_deeply(
+        [ $subscription->merge_permanent_irregularities( { offered => [ 27 .. 36 ], ticked => [35] } ) ],
+        [ 1, 35 ],
+        'The offered values are replaced by the ticked ones'
+    );
+    is_deeply(
+        [ $subscription->merge_permanent_irregularities( {} ) ],
+        [ 1, 30 ],
+        'Nothing offered, nothing changes'
+    );
+};
+
+subtest 'irregularities_from_form() tests' => sub {
+
+    plan tests => 4;
+
+    # July and August of 2017 (7, 8) and of 2018 (19, 20); the form lists 2017
+    my $subscription = build_monthly_subscription(
+        irregularity           => '7;8;19;20',
+        permanent_irregularity => '7;8',
+        next_expected          => '2017-04-01',
+    );
+    my %form = (
+        periodicity       => $subscription->periodicity,
+        firstacquidate    => '2017-01-01',
+        enddate           => '2018-12-01',
+        preview           => 1,
+        previewed         => [ 4 .. 12 ],
+        ticked            => [ 7, 8 ],
+        offered_permanent => [ 1 .. 12 ],
+        ticked_permanent  => [ 7, 8 ],
+    );
+
+    is_deeply(
+        [ $subscription->irregularities_from_form( {%form} ) ],
+        [ '7;8;19;20', '7;8' ],
+        'Issues which the form did not list are kept'
+    );
+    is_deeply(
+        [ $subscription->irregularities_from_form( { %form, ticked => [], ticked_permanent => [] } ) ],
+        [ '', '' ],
+        'Unticking a permanent month also removes the issues which were not listed'
+    );
+    is_deeply(
+        [
+            $subscription->irregularities_from_form(
+                { %form, preview => 0, previewed => [], ticked => [], offered_permanent => [], ticked_permanent => [] }
+            )
+        ],
+        [ '7;8;19;20', '7;8' ],
+        'Saving without the preview keeps what is stored'
+    );
+
+    my $weekly = $builder->build_object(
+        {
+            class => 'Koha::Subscription::Frequencies',
+            value => { unit => 'week', unitsperissue => 1, issuesperunit => 1 }
+        }
+    );
+    is_deeply(
+        [
+            $subscription->irregularities_from_form(
+                {
+                    %form, periodicity => $weekly->id, previewed => [ 4 .. 12 ], ticked => [5],
+                    offered_permanent => [ 14 .. 22 ], ticked_permanent => [],
+                }
+            )
+        ],
+        [ '5', '' ],
+        'Stored values mean nothing once the frequency changes'
     );
 };
 

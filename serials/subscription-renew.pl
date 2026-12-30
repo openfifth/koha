@@ -115,7 +115,13 @@ if ( $op eq "cud-renew" ) {
             previewed     => [ $query->multi_param('previewed_issue') ],
             ticked        => [ $query->multi_param('irregularity') ],
         );
-        $subscription_o->permanent_irregularity( join( ';', $query->multi_param('permanent_irregularity') ) );
+        my @permanent = $subscription_o->merge_permanent_irregularities(
+            {
+                offered => [ $query->multi_param('offered_permanent') ],
+                ticked  => [ $query->multi_param('permanent_irregularity') ],
+            }
+        );
+        $subscription_o->permanent_irregularity( join( ';', @permanent ) );
     }
     $subscription_o->irregularity( join( ';', $subscription_o->renewal_irregularities( \%preview ) ) );
     $subscription_o->store;

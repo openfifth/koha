@@ -6,6 +6,7 @@
             [% ELSE %]
                 <input type="checkbox" name="permanent_irregularity" id="week_[% p.dow | html %]" data-dow="[% p.dow | html %]" value="[% p.dow | html %]" class="skip" />
             [% END %]
+            <input type="hidden" name="offered_permanent" value="[% p.dow | html %]" />
             <label for="week_[% p.dow | html %]" class="inline">Week <b>#[% p.dow | html %]</b> ([% p.publicationdate | $KohaDates %])</label>
         </div>
     [% END %]

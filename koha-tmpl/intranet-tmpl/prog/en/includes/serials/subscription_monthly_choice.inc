@@ -36,6 +36,7 @@
         [% ELSE %]
             <input type="checkbox" name="permanent_irregularity" id="[% month.name | html %]" data-dow="[% month.value | html %]" value="[% month.value | html %]" class="skip" />
         [% END %]
+        <input type="hidden" name="offered_permanent" value="[% month.value | html %]" />
         <label for="[% month.name | html %]" class="inline text-nowrap">[% PROCESS months m=month.name %]</label>
     </span>
 [% END %]

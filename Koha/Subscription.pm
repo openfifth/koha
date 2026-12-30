@@ -322,6 +322,91 @@ sub renewal_irregularities {
     return @irregularities;
 }
 
+=head3 merge_permanent_irregularities
+
+    my @permanent_irregularities = $subscription->merge_permanent_irregularities(
+        { offered => \@values_on_the_form, ticked => \@values_ticked } );
+
+Return the permanent irregularities after a form has been submitted. A form
+lists only some weeks, those of the issues it previews, so stored values which
+it did not offer are kept.
+
+=cut
+
+sub merge_permanent_irregularities {
+    my ( $self, $params ) = @_;
+
+    my %permanent = map { $_ => 1 } $self->permanent_irregularities;
+    delete @permanent{ @{ $params->{offered} // [] } };
+    $permanent{$_} = 1 for @{ $params->{ticked} // [] };
+
+    my @permanent = sort { $a <=> $b } grep { /^\d+$/ } keys %permanent;
+    return @permanent;
+}
+
+=head3 irregularities_from_form
+
+    my ( $irregularity, $permanent_irregularity ) = $subscription->irregularities_from_form(
+        {
+            periodicity       => $periodicity,
+            firstacquidate    => $firstacquidate,
+            enddate           => $enddate,
+            preview           => $preview_was_submitted,
+            previewed         => \@issue_numbers_listed,
+            ticked            => \@issue_numbers_ticked,
+            offered_permanent => \@values_listed,
+            ticked_permanent  => \@values_ticked,
+        }
+    );
+
+Return the values to store after the subscription has been edited, as
+semicolon-separated lists. Ticks on the form replace what was stored for the
+issues and values it listed; the others are kept, as long as the schedule is
+unchanged. The object is not changed.
+
+=cut
+
+sub irregularities_from_form {
+    my ( $self, $params ) = @_;
+
+    my $same_schedule = ( $params->{periodicity} // q{} ) eq ( $self->periodicity // q{} )
+        && ( $params->{firstacquidate} // q{} ) eq ( $self->firstacquidate // q{} );
+
+    my %stored =
+        map { $_ => ( $same_schedule ? $self->$_ // q{} : q{} ) } qw( irregularity permanent_irregularity );
+
+    return @stored{qw( irregularity permanent_irregularity )} unless $params->{preview};
+
+    my $edited = Koha::Subscription->new(
+        {
+            %{ $self->unblessed },
+            %stored,
+            map { $_ => $params->{$_} } qw( periodicity firstacquidate enddate )
+        }
+    );
+
+    my @old_permanent = $edited->permanent_irregularities;
+    $edited->permanent_irregularity(
+        join(
+            ';',
+            $edited->merge_permanent_irregularities(
+                { offered => $params->{offered_permanent}, ticked => $params->{ticked_permanent} }
+            )
+        )
+    );
+
+    # The ticks are the truth for the issues which were listed
+    my %previewed      = map { $_ => 1 } @{ $params->{previewed} // [] };
+    my %irregularities = map { $_ => 1 } @{ $params->{ticked}    // [] };
+    my @unlisted = grep { !$previewed{$_} } $edited->renewal_irregularities( { old_permanent => \@old_permanent } );
+    $irregularities{$_} = 1 for @unlisted;
+
+    return (
+        join( ';', sort { $a <=> $b } grep { /^\d+$/ } keys %irregularities ),
+        $edited->permanent_irregularity
+    );
+}
+
 =head3 guess_renewal_enddate
 
     my $enddate = $subscription->guess_renewal_enddate;
