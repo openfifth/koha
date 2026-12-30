@@ -18,7 +18,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 2;
+use Test::More tests => 3;
 
 use t::lib::Mocks::Logger;
 
@@ -37,4 +37,17 @@ subtest 'create_as_data_url() tests' => sub {
     );
     is( $plugin->create_as_data_url( 'Code39', 'abc-lower' ), '', 'Input the barcode type rejects gives no image' );
     $logger->warn_like( qr/Cannot draw Code39 barcode/, 'and is logged' );
+};
+
+subtest 'create_as_data_url() does not run the barcode type as code' => sub {
+    plan tests => 4;
+
+    my $plugin = Koha::Template::Plugin::GD::Barcode->new;
+
+    # GD::Barcode loads the type with a string eval
+    our $ran = 0;
+    is( $plugin->create_as_data_url( 'Code39; $main::ran = 1', '1' ), '', 'No image for a crafted type' );
+    is( $ran,                                                         0,  'and nothing in it is run' );
+    $logger->warn_like( qr/Unsupported barcode type/, 'and is logged' );
+    is( $plugin->create_as_data_url( undef, '1' ), '', 'No image without a type' );
 };

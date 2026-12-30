@@ -41,6 +41,10 @@ use Koha::Logger;
 
 use base qw( Template::Plugin );
 
+# GD::Barcode loads a type with a string eval, so only known names may reach it
+my %BARCODE_TYPES =
+    map { $_ => 1 } qw( COOP2of5 Code39 EAN13 EAN8 IATA2of5 ITF Industrial2of5 Matrix2of5 NW7 QRcode UPCA UPCE );
+
 =head1 METHODS
 
 =head2 new
@@ -70,7 +74,7 @@ C<plot_args> is passed to C<GD::Barcode::plot>
 See L<GD::Barcode/new> and L<GD::Barcode/plot>
 
 It returns a data URL suited for use in an img src attribute, or an empty
-string if C<type> cannot represent C<barcode>
+string if C<type> is not a known barcode type or cannot represent C<barcode>
 
 =cut
 
@@ -79,6 +83,11 @@ sub create_as_data_url {
 
     $args      //= {};
     $plot_args //= {};
+
+    unless ( defined $type && $BARCODE_TYPES{$type} ) {
+        Koha::Logger->get->warn('Unsupported barcode type');
+        return q{};
+    }
 
     my $image = GD::Barcode->new( $type, $barcode, $args );
     unless ($image) {
