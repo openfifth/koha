@@ -351,6 +351,14 @@ URL for the item (MARC21 952$u)
 
 foreign key from the itemtypes table defining the type for this item (MARC21 952$y)
 
+=head2 is_closed_stack
+
+  data_type: 'tinyint'
+  default_value: 0
+  is_nullable: 0
+
+if true, special rules apply for holds on this item
+
 =head2 more_subfields_xml
 
   data_type: 'longtext'
@@ -518,6 +526,8 @@ __PACKAGE__->add_columns(
   { data_type => "mediumtext", is_nullable => 1 },
   "itype",
   { data_type => "varchar", is_nullable => 1, size => 10 },
+  "is_closed_stack",
+  { data_type => "tinyint", default_value => 0, is_nullable => 0 },
   "more_subfields_xml",
   { data_type => "longtext", is_nullable => 1 },
   "enumchron",
@@ -991,8 +1001,8 @@ __PACKAGE__->might_have(
 );
 
 
-# Created by DBIx::Class::Schema::Loader v0.07051 @ 2025-04-28 16:41:47
-# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:hGbnnGBWKaKzsVipsyN7ww
+# Created by DBIx::Class::Schema::Loader v0.07053 @ 2026-12-30 15:13:08
+# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:Ue3cQGSovVUeY4mIaY68Ag
 
 __PACKAGE__->belongs_to( biblioitem => "Koha::Schema::Result::Biblioitem", "biblioitemnumber" );
 
@@ -1036,6 +1046,7 @@ __PACKAGE__->add_columns(
     '+restricted'                        => { is_boolean => 0 },
     '+stack'                             => { is_boolean => 0 },
     '+withdrawn'                         => { is_boolean => 0 },
+    '+is_closed_stack'                   => { is_boolean => 1 },
 );
 
 # Relationship with orders via the aqorders_item table that not have foreign keys

@@ -1,26 +1,28 @@
+[% USE Biblio %]
 <div class="actions-menu noprint">
     [% IF ( HoldsEnabled ) %]
         [% UNLESS ( items.norequests ) %]
+            [% hold_label = BLOCK %][% INCLUDE 'hold-action-label.inc' action = Biblio.HoldAction( items.biblionumber ) %][% END %]
             [% IF ( shelf AND op == 'view' ) # Lists view has more granular checking of hold availability %]
                 [% IF ( items.allow_onshelf_holds ) %]
                     <span class="actions"
-                        ><a class="btn btn-link btn-sm" aria-label="Place hold on [% items.title | html %]" href="/cgi-bin/koha/opac-reserve.pl?biblionumber=[% items.biblionumber | html %]"
-                            ><i class="fa fa-fw fa-bookmark" aria-hidden="true"></i> Place hold</a
+                        ><a class="btn btn-link btn-sm" aria-label="[% hold_label | trim | html %]: [% items.title | html %]" href="/cgi-bin/koha/opac-reserve.pl?biblionumber=[% items.biblionumber | html %]"
+                            ><i class="fa fa-fw fa-bookmark" aria-hidden="true"></i> [% hold_label | trim | html %]</a
                         ></span
                     >
                 [% ELSE %]
                     [% IF ( items.itemsissued ) %]
                         <span class="actions"
-                            ><a class="btn btn-link btn-sm" aria-label="Place hold on [% items.title | html %]" href="/cgi-bin/koha/opac-reserve.pl?biblionumber=[% items.biblionumber | html %]"
-                                ><i class="fa fa-fw fa-bookmark" aria-hidden="true"></i> Place hold</a
+                            ><a class="btn btn-link btn-sm" aria-label="[% hold_label | trim | html %]: [% items.title | html %]" href="/cgi-bin/koha/opac-reserve.pl?biblionumber=[% items.biblionumber | html %]"
+                                ><i class="fa fa-fw fa-bookmark" aria-hidden="true"></i> [% hold_label | trim | html %]</a
                             ></span
                         >
                     [% END %]
                 [% END %]
             [% ELSE %]
                 <span class="actions"
-                    ><a class="btn btn-link btn-sm" aria-label="Place hold on [% items.title | html %]" href="/cgi-bin/koha/opac-reserve.pl?biblionumber=[% items.biblionumber | html %]"
-                        ><i class="fa fa-fw fa-bookmark" aria-hidden="true"></i> Place hold</a
+                    ><a class="btn btn-link btn-sm" aria-label="[% hold_label | trim | html %]: [% items.title | html %]" href="/cgi-bin/koha/opac-reserve.pl?biblionumber=[% items.biblionumber | html %]"
+                        ><i class="fa fa-fw fa-bookmark" aria-hidden="true"></i> [% hold_label | trim | html %]</a
                     ></span
                 >
             [% END %]

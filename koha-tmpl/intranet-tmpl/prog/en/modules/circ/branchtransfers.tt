@@ -74,7 +74,9 @@
                 <div class="modal-content">
                     <div class="modal-header">
                         <h1 class="modal-title" id="transfer_confirmLabel">
-                            [% IF ( reserved ) %]
+                            [% IF hold.is_stack_request %]
+                                <span>Stack request found:</span>
+                            [% ELSIF ( reserved ) %]
                                 <span>Hold found:</span>
                             [% ELSIF ( waiting ) %]
                                 <span>Hold found (item is already waiting):</span>
@@ -90,7 +92,7 @@
                     </div>
                     <div class="modal-body">
                         [% IF ( reserved || waiting || transferred ) %]
-                            <h5>Hold for:</h5>
+                            <h5>[% IF hold.is_stack_request %]Stack request for:[% ELSE %]Hold for:[% END %]</h5>
                             <ul>
                                 <li>
                                     [% INCLUDE 'patron-title.inc' patron=hold.patron hide_patron_infos_if_needed=1 invert_name=1 link_to="circulation_reserves" %]
@@ -129,7 +131,9 @@
                                 <input type="hidden" name="barcode" value="[% barcode | html %]" />
                                 [% IF ( waiting or transferred or processing ) %]
                                     <input type="hidden" name="op" value="cud-KillWaiting" />
-                                    <button type="submit" class="btn btn-default"><i class="fa fa-trash"></i> Cancel hold and attempt transfer</button>
+                                    <button type="submit" class="btn btn-default"
+                                        ><i class="fa fa-trash"></i> [% IF hold.is_stack_request %]Cancel stack request and attempt transfer[% ELSE %]Cancel hold and attempt transfer[% END %]</button
+                                    >
                                 [% END %]
                                 [% IF ( reserved ) %]
                                     <input type="hidden" name="op" value="cud-SetTransit" />
@@ -146,7 +150,9 @@
                                     <input type="hidden" name="tobranchcd" value="[% tobranchcd | html %]" />
                                     <input type="hidden" name="barcode" value="[% barcode | html %]" />
                                     <input type="hidden" name="op" value="cud-IgnoreHold" />
-                                    <button type="submit" class="btn btn-default"><i class="fa fa-ban"></i> Ignore hold and transfer to [% Branches.GetName( tobranchcd ) | html %]</button>
+                                    <button type="submit" class="btn btn-default"
+                                        ><i class="fa fa-ban"></i> [% IF hold.is_stack_request %]Ignore stack request and transfer to[% ELSE %]Ignore hold and transfer to[% END %] [% Branches.GetName( tobranchcd ) | html %]</button
+                                    >
                                 </form>
                             </div>
                         [% END %]
@@ -162,7 +168,9 @@
                                     <input type="hidden" name="tobranchcd" value="[% tobranchcd | html %]" />
                                     <input type="hidden" name="barcode" value="[% barcode | html %]" />
                                     <input type="hidden" name="op" value="cud-KillReserved" />
-                                    <button type="submit" class="btn btn-default"><i class="fa fa-trash"></i> Cancel hold and attempt transfer</button>
+                                    <button type="submit" class="btn btn-default"
+                                        ><i class="fa fa-trash"></i> [% IF hold.is_stack_request %]Cancel stack request and attempt transfer[% ELSE %]Cancel hold and attempt transfer[% END %]</button
+                                    >
                                 </form>
                             </div>
                         [% END # /IF reserved %]

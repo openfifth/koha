@@ -106,6 +106,10 @@ that would prevent one or the other.
 sub forced_hold_level {
     my ($self) = @_;
 
+    # A closed stack request says nothing about the patron's other holds
+    $self = $self->search( { 'me.closed_stack_request' => 0 } )
+        if C4::Context->preference('EnableClosedStackRequests');
+
     my $item_level_count = $self->search( { itemnumber => { '!=' => undef } } )->count();
     return 'item' if $item_level_count > 0;
 
@@ -132,6 +136,7 @@ Items that are not:
   widthdrawn
   not for loan
   not on loan
+  in closed stack
 
 =cut
 
@@ -169,14 +174,29 @@ sub get_items_that_can_fill {
         }
     )->get_column('item_id');
 
-    return Koha::Items->search(
+    my $items = Koha::Items->search(
         {
-            -or        => \@bibs_or_items,
-            itemnumber => { -not_in => [ @branchtransfers, @waiting_holds, @pending_recalls ] },
-            onloan     => undef,
-            notforloan => 0,
+            -or             => \@bibs_or_items,
+            'me.itemnumber' => { -not_in => [ @branchtransfers, @waiting_holds, @pending_recalls ] },
+            onloan          => undef,
+            notforloan      => 0,
         }
     )->filter_by_for_hold();
+
+    return $items unless C4::Context->preference('EnableClosedStackRequests');
+
+    my $open = $items->search( { 'me.is_closed_stack' => 0 } );
+    return $open unless C4::Context->preference('ClosedStackCopiesFillTitleHolds');
+
+    # Stack copies are only listed for records with no open shelf copy to take
+    return $items->search(
+        {
+            -or => [
+                { 'me.is_closed_stack' => 0 },
+                { 'me.biblionumber'    => { -not_in => [ $open->get_column('biblionumber') ] } },
+            ]
+        }
+    );
 }
 
 =head3 filter_by_has_cancellation_requests

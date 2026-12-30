@@ -639,6 +639,7 @@ if ( $messages->{'ResFound'} ) {
 
     # same params for Waiting or Reserved
     $template->param(
+        stack_request  => $reserve->{closed_stack_request} && C4::Context->preference('EnableClosedStackRequests'),
         found          => 1,
         patron         => $patron,
         barcode        => $barcode,

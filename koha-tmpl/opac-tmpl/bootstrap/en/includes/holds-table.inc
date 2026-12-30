@@ -62,6 +62,7 @@
                         </strong>
                     [% END %]
                     [% HOLD.biblio.author | html %]
+                    [% IF HOLD.is_stack_request %]<p><span class="badge text-bg-info">Stack request</span></p>[% END %]
                     [% IF HOLD.item_group_id %]
                         <p>Next available item from item group: <strong>[% HOLD.item_group.description | html %]</strong></p>
                     [% END %]
@@ -125,7 +126,7 @@
                     [% IF ( HOLD.is_waiting ) %]
                         <i class="fa fa-exclamation-circle text-warning" aria-hidden="true"></i>
                         [% IF ( HOLD.is_at_destination ) %]
-                            Item waiting at <strong> [% HOLD.branch.branchname | html %]</strong>
+                            <span>[% IF HOLD.is_stack_request %]Ready for collection at[% ELSE %]Item waiting at[% END %] <strong> [% HOLD.branch.branchname | html %]</strong></span>
                             [% IF ( HOLD.desk_id ) %], [% HOLD.desk.desk_name | html %],[% END %]
                             [% IF ( HOLD.waitingdate ) %]
                                 since [% HOLD.waitingdate | $KohaDates %]
@@ -144,7 +145,11 @@
                             <span>Item in transit from [% branch_name| $raw %] since</span>
                             [% transfer.datesent | $KohaDates %]
                         [% ELSIF ( HOLD.is_in_processing ) %]
-                            <span>Item in processing</span>
+                            [% IF HOLD.is_stack_request %]
+                                <span>Being retrieved</span>
+                            [% ELSE %]
+                                <span>Item in processing</span>
+                            [% END %]
                         [% ELSIF ( HOLD.suspend ) %]
                             [% IF ( HOLD.suspend_until ) %]
                                 <span>Suspended until [% HOLD.suspend_until | $KohaDates %]</span>

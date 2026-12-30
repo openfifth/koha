@@ -909,6 +909,59 @@ tables:
             - ""
             - "Thank you."
 
+        - module: reserves
+          code: STACK_REQUEST_READY
+          branchcode: ""
+          name: "Stack request ready for collection"
+          is_html: 0
+          title: "Your stack request is ready for collection"
+          message_transport_type: email
+          lang: default
+          content:
+            - "[% USE KohaDates %]Dear [% borrower.firstname | html %] [% borrower.surname | html %],"
+            - ""
+            - "The item you requested from the closed stacks is ready for collection."
+            - ""
+            - "Title: [% biblio.title | html %]"
+            - "Collect at: [% branch.branchname | html %][% IF hold.desk %], [% hold.desk.desk_name | html %][% END %]"
+            - "Collect by: [% hold.expirationdate | $KohaDates %]"
+
+        - module: reserves
+          code: STACK_REQUEST_READY
+          branchcode: ""
+          name: "Stack request ready for collection"
+          is_html: 0
+          title: "Your stack request is ready for collection"
+          message_transport_type: print
+          lang: default
+          content:
+            - "[% USE KohaDates %]Dear [% borrower.firstname | html %] [% borrower.surname | html %],"
+            - ""
+            - "The item you requested from the closed stacks is ready for collection."
+            - ""
+            - "Title: [% biblio.title | html %]"
+            - "Collect at: [% branch.branchname | html %][% IF hold.desk %], [% hold.desk.desk_name | html %][% END %]"
+            - "Collect by: [% hold.expirationdate | $KohaDates %]"
+
+        - module: reserves
+          code: CLOSED_STACK_SLIP
+          branchcode: ""
+          name: "Closed stack request slip"
+          is_html: 1
+          title: "Closed stack request"
+          message_transport_type: print
+          lang: default
+          content:
+            - "[% USE GD.Barcode %][% USE KohaDates %]<h2>Closed stack request</h2>"
+            - "<p>Title: [% biblio.title | html %]<br />"
+            - "Call number: [% hold.item.itemcallnumber | html %]<br />"
+            - "Barcode: [% hold.item.barcode | html %]<br />"
+            - "Patron: [% borrower.firstname | html %] [% borrower.surname | html %]<br />"
+            - "Pickup at: [% branch.branchname | html %]<br />"
+            - "Requested: [% hold.reservedate | $KohaDates %]</p>"
+            - "[% SET image = GD.Barcode.create_as_data_url('Code39', hold.item.barcode) %]"
+            - "[% IF image %]<img src=\"[% image | html %]\" alt=\"Item barcode\" />[% END %]"
+
         - module: circulation
           code: HOLD_SLIP
           branchcode: ""
@@ -934,7 +987,7 @@ tables:
             - "    <li>[% borrower.email %]</li>"
             - "</ul>"
             - "<br>"
-            - "<h3>ITEM ON HOLD</h3>"
+            - "<h3>[% IF hold.is_stack_request %]STACK REQUEST[% ELSE %]ITEM ON HOLD[% END %]</h3>"
             - "<h4>[% biblio.title %]</h4>"
             - "<h5>[% biblio.author %]</h5>"
             - "<ul>"

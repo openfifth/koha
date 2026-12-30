@@ -107,6 +107,10 @@
             - deleted_biblio
             - pickup_library
             - item
+            - item+strings
+            - item.holding_library
+            - item.item_type
+            - item.transfer
             - patron
             - patron.library
             - item_group

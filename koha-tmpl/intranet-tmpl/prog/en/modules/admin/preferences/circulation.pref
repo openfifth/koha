@@ -1583,6 +1583,21 @@ Circulation:
                   0: Disable
             - "the curbside pickup module."
 
+    Closed stack requests:
+        -
+            - pref: EnableClosedStackRequests
+              choices:
+                  1: Enable
+                  0: Disable
+            - closed stack requests in the staff interface and OPAC.
+            - When disabled, existing item flags are ignored and all holds follow the ordinary circulation rules. Stored flags and holds are retained.
+        -
+            - pref: ClosedStackCopiesFillTitleHolds
+              choices:
+                  1: Allow
+                  0: "Don't allow"
+            - closed stack copies which may be lent to fill title level holds when no open shelf copy can.
+            - Copies marked "not for loan" never fill title level holds.
     Booking module:
         -
             - pref: EnableBooking

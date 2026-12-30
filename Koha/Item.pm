@@ -2722,6 +2722,90 @@ sub analytics_count {
     return C4::Items::GetAnalyticsCount( $self->itemnumber );
 }
 
+=head3 uses_closed_stack_requests
+
+Returns 1 if closed stack requests are enabled and this item is flagged as
+closed stack, or 0 otherwise. The stored C<is_closed_stack> value is unchanged.
+
+=cut
+
+sub uses_closed_stack_requests {
+    my ($self) = @_;
+
+    return C4::Context->preference('EnableClosedStackRequests') && $self->is_closed_stack ? 1 : 0;
+}
+
+=head3 is_stack_only
+
+    my $boolean = $item->is_stack_only;
+
+Can this item only be held individually, as a closed stack copy? Copies which
+may be lent can also fill title level holds when the
+I<ClosedStackCopiesFillTitleHolds> system preference is enabled.
+
+=cut
+
+sub is_stack_only {
+    my ($self) = @_;
+
+    return 0 unless $self->uses_closed_stack_requests;
+    return 1 unless C4::Context->preference('ClosedStackCopiesFillTitleHolds');
+    return 1 if $self->notforloan > 0;
+
+    my $itemtype = Koha::ItemTypes->find( $self->effective_itemtype );
+    return $itemtype && $itemtype->notforloan ? 1 : 0;
+}
+
+=head3 is_lent_on_site_to
+
+    my $boolean = $item->is_lent_on_site_to($patron);
+
+Should this copy be lent to I<$patron> for use on site? True in the staff
+interface for a not for loan copy the patron has a stack request for: it may be
+checked out despite that status, but only as an on-site checkout.
+
+=cut
+
+sub is_lent_on_site_to {
+    my ( $self, $patron ) = @_;
+
+    return 0 unless C4::Context->preference('EnableClosedStackRequests');
+
+    # Self check-out, SIP and the API carry on refusing these copies
+    return 0 unless C4::Context->interface eq 'intranet';
+
+    unless ( $self->notforloan ) {
+        my $itemtype = Koha::ItemTypes->find( $self->effective_itemtype );
+        return 0 unless $itemtype && $itemtype->notforloan;
+    }
+
+    my $today = Koha::Database->new->schema->storage->datetime_parser->format_date( dt_from_string() );
+    return Koha::Holds->search(
+        {
+            itemnumber           => $self->itemnumber,
+            borrowernumber       => $patron->borrowernumber,
+            closed_stack_request => 1,
+            suspend              => 0,
+            -or                  => [ found => { '!=' => undef }, reservedate => { '<=' => $today } ],
+        }
+    )->count ? 1 : 0;
+}
+
+=head3 can_be_stack_requested
+
+    my $boolean = $item->can_be_stack_requested;
+
+Would a hold placed on this item now be a closed stack request? See
+L<Koha::Items/filter_by_stack_requestable>.
+
+=cut
+
+sub can_be_stack_requested {
+    my ($self) = @_;
+
+    return Koha::Items->search( { 'me.itemnumber' => $self->itemnumber } )->filter_by_stack_requestable->count ? 1 : 0;
+}
+
 =head3 strings_map
 
 Returns a map of column name to string representations including the string,

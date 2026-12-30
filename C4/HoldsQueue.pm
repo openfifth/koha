@@ -308,6 +308,7 @@ sub GetPendingHoldRequestsForBib {
                          AND reservedate <= CURRENT_DATE()
                          AND suspend = 0 ";
     $request_query .= "AND reserve_id NOT IN (SELECT reserve_id FROM hold_fill_targets) " if $unallocated;
+    $request_query .= "AND closed_stack_request = 0 " if C4::Context->preference('EnableClosedStackRequests');
     $request_query .= $skip_non_target_holds_query_sql;
     $request_query .= "ORDER BY priority";
     my $sth = $dbh->prepare($request_query);
@@ -339,8 +340,9 @@ to fill a hold request if and only if:
 sub GetItemsAvailableToFillHoldRequestsForBib {
     my ( $biblionumber, $branches_to_use ) = @_;
 
-    my $dbh         = C4::Context->dbh;
-    my $items_query = "SELECT items.itemnumber, homebranch, holdingbranch, itemtypes.itemtype AS itype
+    my $dbh = C4::Context->dbh;
+    my $items_query =
+        "SELECT items.itemnumber, homebranch, holdingbranch, itemtypes.itemtype AS itype, items.is_closed_stack
                        FROM items ";
 
     if ( C4::Context->preference('item-level_itypes') ) {
@@ -358,6 +360,12 @@ sub GetItemsAvailableToFillHoldRequestsForBib {
                        AND itemlost = 0
                        AND withdrawn = 0";
     $items_query .= "  AND damaged = 0" unless C4::Context->preference('AllowHoldsOnDamagedItems');
+
+    # Closed stack copies are fetched from the closed stack request list, unless
+    # they may also be lent to fill title level holds
+    $items_query .= "  AND items.is_closed_stack = 0"
+        if C4::Context->preference('EnableClosedStackRequests')
+        && !C4::Context->preference('ClosedStackCopiesFillTitleHolds');
     $items_query .= "  AND items.onloan IS NULL
                        AND (itemtypes.notforloan IS NULL OR itemtypes.notforloan = 0)
                        AND items.itemnumber NOT IN (
@@ -1331,7 +1339,18 @@ sub update_queue_for_biblio {
 
     $result->{available_items} = scalar( @{$available_items} );
 
-    my $item_map = MapItemsToHoldRequests( $hold_requests, $available_items, $branches_to_use, $transport_cost_matrix );
+    # Stack copies only serve the holds which no open shelf copy can fill
+    my $uses_stack = C4::Context->preference('EnableClosedStackRequests');
+    my @open       = grep { !( $uses_stack && $_->{is_closed_stack} ) } @{$available_items};
+    my @stack      = grep { $uses_stack && $_->{is_closed_stack} } @{$available_items};
+
+    my $item_map = MapItemsToHoldRequests( $hold_requests, \@open, $branches_to_use, $transport_cost_matrix );
+    if (@stack) {
+        my %filled    = map  { $_->{reserve_id} => 1 } values %{ $item_map // {} };
+        my @unfilled  = grep { !$filled{ $_->{reserve_id} } } @{$hold_requests};
+        my $stack_map = MapItemsToHoldRequests( \@unfilled, \@stack, $branches_to_use, $transport_cost_matrix );
+        $item_map = { %{ $item_map // {} }, %{ $stack_map // {} } };
+    }
     $result->{mapped_items} = scalar( keys %{$item_map} );
 
     if ($item_map) {

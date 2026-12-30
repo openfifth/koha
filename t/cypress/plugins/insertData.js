@@ -49,6 +49,7 @@ const { apiGet, apiPost } = require("./api-client.js");
 const insertSampleBiblio = async ({
     item_count,
     options,
+    item_values,
     baseUrl,
     authHeader,
 }) => {
@@ -191,6 +192,15 @@ const insertSampleBiblio = async ({
         } else {
             item.home_library_id = commonLibrary.library_id;
             item.holding_library_id = commonLibrary.library_id;
+        }
+
+        // Caller-provided attribute overrides (API field names). An array
+        // applies per item by index, a plain object to every item.
+        const overrides = Array.isArray(item_values)
+            ? item_values[items.indexOf(item)]
+            : item_values;
+        if (overrides) {
+            Object.assign(item, overrides);
         }
 
         await apiPost({
@@ -756,6 +766,7 @@ const insertObject = async ({ type, object, baseUrl, authHeader }) => {
             item_type_id,
             _strings,
             hold_group_id,
+            closed_stack_request,
             item_level,
             item_level_holds_count,
             item_group,

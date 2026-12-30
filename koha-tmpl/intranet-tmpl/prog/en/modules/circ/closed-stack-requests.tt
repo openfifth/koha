@@ -1,0 +1,222 @@
+[% USE raw %]
+[% USE Asset %]
+[% USE Branches %]
+[% USE Koha %]
+[% USE AuthorisedValues %]
+[% USE TablesSettings %]
+[% SET footerjs = 1 %]
+[% INCLUDE 'doc-head-open.inc' %]
+<title>Closed stack requests &rsaquo; Circulation &rsaquo; Koha</title>
+[% INCLUDE 'doc-head-close.inc' %]
+</head>
+
+<body id="circ_closed_stack_requests" class="circ">
+[% WRAPPER 'header.inc' %]
+    [% INCLUDE 'circ-search.inc' %]
+[% END %]
+
+[% WRAPPER 'sub-header.inc' %]
+    [% WRAPPER breadcrumbs %]
+        [% WRAPPER breadcrumb_item %]
+            <a href="/cgi-bin/koha/circ/circulation-home.pl">Circulation</a>
+        [% END %]
+        [% WRAPPER breadcrumb_item bc_active= 1 %]
+            <span>Closed stack requests</span>
+        [% END %]
+    [% END #/ WRAPPER breadcrumbs %]
+[% END #/ WRAPPER sub-header.inc %]
+
+[% WRAPPER 'main-container.inc' aside='circ-nav' %]
+    [% FOR m IN messages %]
+        <div class="alert [% m.type == 'alert' ? 'alert-warning' : 'alert-info' %]">
+            [% SWITCH m.code %]
+            [% CASE 'hold_cancelled' %]
+                <span>The request has been cancelled.</span>
+            [% CASE 'no_notice' %]
+                <span>No CLOSED_STACK_SLIP print notice is configured, so no slip was printed.</span>
+            [% END %]
+        </div>
+    [% END %]
+
+    <h1>Closed stack requests</h1>
+    <p>Retrieve these items, leave the slip in their place and check them in.</p>
+
+    <div class="page-section">
+        <form class="form-inline">
+            <label for="library">Items held at:</label>
+            <select id="library" name="library">
+                [% UNLESS own_only %]
+                    <option value="">All libraries</option>
+                [% END %]
+                [% FOREACH library IN Branches.all( only_from_group => own_only ) %]
+                    [% IF library.branchcode == library_id %]
+                        <option value="[% library.branchcode | html %]" selected="selected">[% library.branchname | html %]</option>
+                    [% ELSIF !own_only %]
+                        <option value="[% library.branchcode | html %]">[% library.branchname | html %]</option>
+                    [% END %]
+                [% END %]
+            </select>
+        </form>
+
+        <ul class="nav nav-tabs" id="status-tabs">
+            <li class="nav-item">
+                <button type="button" class="nav-link active" data-status="">Requested (<span class="count">0</span>)</button>
+            </li>
+            <li class="nav-item">
+                <button type="button" class="nav-link" data-status="P">Being retrieved (<span class="count">0</span>)</button>
+            </li>
+        </ul>
+
+        <table id="closed-stack-requests"></table>
+    </div>
+
+    <form id="print-slip-form" method="post" action="/cgi-bin/koha/circ/closed-stack-requests.pl" target="_blank">
+        [% INCLUDE 'csrf-token.inc' %]
+        <input type="hidden" name="op" value="cud-print_slip" />
+        <input type="hidden" name="reserve_id" value="" />
+    </form>
+
+    [% PROCESS 'modals/holds_table_modals.inc' %]
+    [% PROCESS 'cancel-hold-modal' form_action = '/cgi-bin/koha/circ/closed-stack-requests.pl' %]
+[% END %]
+
+[% MACRO jsinclude BLOCK %]
+    [% INCLUDE 'datatables.inc' %]
+    [% INCLUDE 'js-biblio-format.inc' %]
+    [% INCLUDE 'js-date-format.inc' %]
+    <script nonce="[% Koha.CSPNonce | $raw %]" data-tt-allowed="true">
+        const table_settings = [% TablesSettings.GetTableSettings('circ', 'holds', 'closed-stack-requests', 'json') | $raw %];
+
+        $(function () {
+            function text_column(data, title, value) {
+                return {
+                    data,
+                    title,
+                    searchable: true,
+                    orderable: true,
+                    render: (d, type, row) => escape_str(value(row) || ""),
+                };
+            }
+            function described(row, field) {
+                return row.item?._strings?.[field]?.str;
+            }
+
+            // Requests whose date has arrived, at the chosen library
+            function due_filters(status) {
+                const filters = {
+                    "me.closed_stack_request": 1,
+                    "me.hold_date": { "<=": "[% today | html %]" },
+                    "me.status": status || null,
+                };
+                if ($("#library").val()) {
+                    filters["item.holding_library_id"] = $("#library").val();
+                }
+                return filters;
+            }
+            const current_status = () => $("#status-tabs .active").data("status");
+
+            function update_counts() {
+                $("#status-tabs [data-status]").each(function () {
+                    const tab = $(this);
+                    $.ajax({
+                        url: "/api/v1/holds",
+                        data: { q: JSON.stringify(due_filters(tab.data("status"))), _per_page: 1 },
+                        headers: { "x-koha-embed": "item" },
+                    }).done((holds, status, response) => tab.find(".count").text(response.getResponseHeader("X-Total-Count")));
+                });
+            }
+
+            const requests_table = $("#closed-stack-requests").kohaTable(
+                {
+                    ajax: { url: "/api/v1/holds" },
+                    embed: ["patron", "biblio", "item+strings", "item.item_type", "item.holding_library", "item.transfer", "pickup_library"],
+                    order: [[9, "asc"]],
+                    columns: [
+                        {
+                            data: "patron.surname:patron.firstname:patron.cardnumber",
+                            title: _("Patron"),
+                            searchable: true,
+                            orderable: true,
+                            render: (d, type, row) => $patron_to_html(row.patron, { url: true, display_cardnumber: true }),
+                        },
+                        {
+                            data: "biblio.title:biblio.author",
+                            title: _("Title"),
+                            searchable: true,
+                            orderable: true,
+                            render: (d, type, row) => $biblio_to_html(row.biblio, { link: 1 }),
+                        },
+                        text_column("item.holding_library_id", _("Library"), row => row.item?.holding_library?.name),
+                        text_column("item.external_id", _("Barcode"), row => row.item?.external_id),
+                        text_column("item.callnumber", _("Call number"), row => row.item?.callnumber),
+                        text_column("item.copy_number", _("Copy number"), row => row.item?.copy_number),
+                        text_column("item.item_type_id", _("Item type"), row => row.item?.item_type?.description),
+                        text_column("item.location", _("Location"), row => described(row, "location")),
+                        text_column("item.collection_code", _("Collection"), row => described(row, "collection_code")),
+                        {
+                            data: "hold_date",
+                            title: _("Hold date"),
+                            searchable: false,
+                            orderable: true,
+                            render: d => $date(d),
+                        },
+                        text_column("notes", _("Notes"), row => row.notes),
+                        text_column("pickup_library_id", _("Pickup location"), row => row.pickup_library?.name),
+                        {
+                            data: "status",
+                            title: _("Status"),
+                            searchable: false,
+                            orderable: true,
+                            render: function (d, type, row) {
+                                const item = row.item || {};
+                                if (item.lost_status || item.withdrawn || item.transfer || item.checked_out_date) {
+                                    return `<span class="badge text-bg-danger">${_("Cannot retrieve")}</span>`;
+                                }
+                                return row.status === "P" ? _("Being retrieved") : _("Requested");
+                            },
+                        },
+                        {
+                            data: "hold_id",
+                            title: _("Actions"),
+                            searchable: false,
+                            orderable: false,
+                            render: d => `<button type="button" class="btn btn-default btn-xs print-slip" data-id="${d}"><i class="fa fa-print" aria-hidden="true"></i> ${_("Print slip")}</button>
+                                <button type="button" class="btn btn-default btn-xs cancel-request" data-id="${d}"><i class="fa fa-trash" aria-hidden="true"></i> ${_("Cancel")}</button>`,
+                        },
+                    ],
+                },
+                table_settings,
+                0,
+                {
+                    // A list under -and is kept apart from the search terms
+                    "-and": () => [due_filters(current_status())],
+                }
+            );
+
+            const refresh = keep_page => {
+                requests_table.DataTable().draw(!keep_page);
+                update_counts();
+            };
+            $("#library").on("change", () => refresh());
+            $("#status-tabs [data-status]").on("click", function () {
+                $("#status-tabs [data-status]").removeClass("active");
+                $(this).addClass("active");
+                refresh();
+            });
+            update_counts();
+
+            $("#closed-stack-requests").on("click", ".print-slip", function () {
+                $("#print-slip-form input[name=reserve_id]").val($(this).data("id"));
+                $("#print-slip-form").trigger("submit");
+                setTimeout(() => refresh(true), 1500);
+            });
+
+            $("#closed-stack-requests").on("click", ".cancel-request", function () {
+                $("#inputs").html('<input type="hidden" name="op" value="cud-cancel_reserve" />').append($("<input>", { type: "hidden", name: "reserve_id", value: $(this).data("id") }));
+                $("#cancelModal").modal("show");
+            });
+        });
+    </script>
+[% END %]
+
+[% INCLUDE 'intranet-bottom.inc' %]

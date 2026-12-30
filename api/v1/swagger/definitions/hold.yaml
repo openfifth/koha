@@ -101,6 +101,10 @@ properties:
   non_priority:
     description: Set this hold as non priority
     type: boolean
+  closed_stack_request:
+    type: boolean
+    description: If the hold was placed as a closed stack request
+    readOnly: true
   item_type_id:
     type:
       - string

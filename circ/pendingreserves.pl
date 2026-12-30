@@ -300,6 +300,9 @@ foreach my $bibnum (@biblionumbers) {
         ];
     }
 
+    # stack copies are only listed when there is no open shelf copy to take
+    $hold_info->{stack_copies} = grep { $_->uses_closed_stack_requests } @$items;
+
     # items available
     $hold_info->{items_count} = $items_count;
 

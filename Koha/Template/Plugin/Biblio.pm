@@ -22,9 +22,19 @@ use Modern::Perl;
 use Template::Plugin;
 use base qw( Template::Plugin );
 
+use C4::Context;
+use Koha::Biblios;
 use Koha::Holds;
 use Koha::Database;
 use Koha::Recalls;
+
+=head1 METHODS
+
+=head2 HoldsCount
+
+Deprecated: the number of holds on a record.
+
+=cut
 
 # Do not use HoldsCount, it is deprecated and will be removed in a future release.
 sub HoldsCount {
@@ -36,6 +46,29 @@ sub HoldsCount {
 
     return $holds->count();
 }
+
+=head2 HoldAction
+
+    [% Biblio.HoldAction( biblionumber ) %]
+
+Koha::Biblio->hold_action for templates that only have the record number.
+
+=cut
+
+sub HoldAction {
+    my ( $self, $biblionumber ) = @_;
+
+    return 'hold' unless C4::Context->preference('EnableClosedStackRequests');
+
+    my $biblio = Koha::Biblios->find($biblionumber);
+    return $biblio ? $biblio->hold_action : 'hold';
+}
+
+=head2 RecallsCount
+
+Deprecated: the number of incomplete recalls on a record.
+
+=cut
 
 # Do not use RecallsCount, it is deprecated and will be removed in a future release.
 sub RecallsCount {

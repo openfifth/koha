@@ -120,7 +120,10 @@ if ( $op eq 'cud-placerequest' && $patron ) {
 
         } elsif ( @biblionumbers > 1 || $multi_holds ) {
             my $bibinfo = $bibinfos{$biblionumber};
-            if ( $can_override || CanBookBeReserved( $patron->borrowernumber, $biblionumber )->{status} eq 'OK' ) {
+            if ( $can_override
+                || CanBookBeReserved( $patron->borrowernumber, $biblionumber, undef, { title_level => 1 } )->{status}
+                eq 'OK' )
+            {
                 my $reserve_id = AddReserve(
                     {
                         branchcode       => $bibinfo->{pickup},
@@ -143,7 +146,10 @@ if ( $op eq 'cud-placerequest' && $patron ) {
 
             # place a request on 1st available
             for ( my $i = 0 ; $i < $holds_to_place_count ; $i++ ) {
-                if ( $can_override || CanBookBeReserved( $patron->borrowernumber, $biblionumber )->{status} eq 'OK' ) {
+                if ( $can_override
+                    || CanBookBeReserved( $patron->borrowernumber, $biblionumber, undef, { title_level => 1 } )
+                    ->{status} eq 'OK' )
+                {
                     my $reserve_id = AddReserve(
                         {
                             branchcode       => $branch,

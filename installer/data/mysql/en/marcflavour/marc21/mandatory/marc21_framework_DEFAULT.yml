@@ -725,6 +725,24 @@ tables:
           defaultvalue:
 
         - tagfield: "952"
+          tagsubfield: "k"
+          liblibrarian: "Closed stack"
+          libopac: "Closed stack"
+          repeatable: 0
+          mandatory: 0
+          kohafield: items.is_closed_stack
+          tab: 10
+          authorised_value: YES_NO
+          authtypecode: ""
+          value_builder: ""
+          isurl:
+          hidden: 0
+          frameworkcode: ""
+          seealso: ""
+          link: ""
+          defaultvalue:
+
+        - tagfield: "952"
           tagsubfield: "l"
           liblibrarian: "Total checkouts"
           libopac: "Total checkouts"

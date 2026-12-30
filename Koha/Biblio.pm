@@ -2410,6 +2410,28 @@ sub merge_with {
     return \%results;
 }
 
+=head3 hold_action
+
+    my $action = $biblio->hold_action;
+
+What placing on this record would do now, to word buttons and page titles:
+'hold', 'stack_request' (every copy would be a closed stack request) or 'mixed'.
+Lost and withdrawn copies are ignored.
+
+=cut
+
+sub hold_action {
+    my ($self) = @_;
+
+    return 'hold' unless C4::Context->preference('EnableClosedStackRequests');
+
+    my $items       = $self->items->search( { 'me.itemlost' => 0, 'me.withdrawn' => 0 } );
+    my $requestable = $items->filter_by_stack_requestable->count;
+    return 'hold' unless $requestable;
+
+    return $requestable == $items->count ? 'stack_request' : 'mixed';
+}
+
 =head2 Internal methods
 
 =head3 _unblessed_for_log

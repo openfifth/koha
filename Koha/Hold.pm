@@ -21,6 +21,7 @@ package Koha::Hold;
 use Modern::Perl;
 
 use List::MoreUtils qw( any );
+use Mojo::JSON;
 
 use C4::Context qw(preference);
 use C4::Letters qw( GetPreparedLetter EnqueueLetter );
@@ -94,6 +95,9 @@ sub suspend_hold {
     my $original = C4::Context->preference('HoldsLog') ? $self->unblessed : undef;
 
     $date &&= dt_from_string($date)->truncate( to => 'day' )->datetime;
+
+    Koha::Exceptions::Hold::CannotSuspendStackRequest->throw
+        if $self->is_pending_stack_request;
 
     if ( $self->is_found ) {    # We can't suspend found holds
         if ( $self->is_waiting ) {
@@ -199,6 +203,10 @@ sub move_hold {
 
     if ( $found eq 'T' ) {
         return { success => 0, error => 'Cannot move a hold in transit' };
+    }
+
+    if ( $self->is_pending_stack_request ) {
+        return { success => 0, error => 'Cannot move a closed stack request awaiting retrieval' };
     }
 
     my $patron = Koha::Patrons->find( { borrowernumber => $self->borrowernumber } );
@@ -608,6 +616,51 @@ sub is_in_processing {
     return $self->found() eq 'P';
 }
 
+=head3 is_stack_request
+
+    my $boolean = $hold->is_stack_request;
+
+Whether to present the hold as a closed stack request.
+
+=cut
+
+sub is_stack_request {
+    my ($self) = @_;
+
+    return C4::Context->preference('EnableClosedStackRequests') && $self->closed_stack_request ? 1 : 0;
+}
+
+=head3 to_api
+
+As L<Koha::Object/to_api>, with C<closed_stack_request> false while closed stack
+requests are disabled.
+
+=cut
+
+sub to_api {
+    my ( $self, $params ) = @_;
+
+    my $json = $self->SUPER::to_api($params) or return;
+    $json->{closed_stack_request} = $self->is_stack_request ? Mojo::JSON->true : Mojo::JSON->false
+        if exists $json->{closed_stack_request};
+
+    return $json;
+}
+
+=head3 is_pending_stack_request
+
+    my $boolean = $hold->is_pending_stack_request;
+
+A closed stack request still waiting to be retrieved, with the feature enabled.
+
+=cut
+
+sub is_pending_stack_request {
+    my ($self) = @_;
+
+    return $self->is_stack_request && !$self->found ? 1 : 0;
+}
+
 =head3 is_cancelable_from_opac
 
 Returns true if hold is a cancelable hold
@@ -621,8 +674,10 @@ This is used from the OPAC.
 sub is_cancelable_from_opac {
     my ($self) = @_;
 
-    return 1 unless $self->is_found();
-    return 0;    # if ->is_in_transit or if ->is_waiting or ->is_in_processing
+    return 0 if $self->is_found();
+    return 0 if $self->is_pending_stack_request;
+
+    return 1;
 }
 
 =head3 cancellation_requestable_from_opac
@@ -1188,6 +1243,8 @@ a patron on a record to be alike.
 sub change_type {
     my ( $self, $itemnumber ) = @_;
 
+    return $self if $self->is_pending_stack_request;
+
     my $record_holds_per_patron = Koha::Holds->search(
         {
             borrowernumber => $self->borrowernumber,
@@ -1418,7 +1475,11 @@ sub _calculate_title_hold_fee {
 
         # Check if item is holdable for this patron
         # We ignore hold counts since we're calculating the fee for a hold that's already been placed
-        next unless C4::Reserves::CanItemBeReserved( $self->patron, $item, $self->branchcode, { ignore_hold_counts => 1 } )->{status} eq 'OK';
+        next
+            unless C4::Reserves::CanItemBeReserved(
+            $self->patron, $item, $self->branchcode,
+            { ignore_hold_counts => 1 }
+            )->{status} eq 'OK';
 
         my $fee = $item->holds_fee( $self->patron );
         push @fees, $fee;

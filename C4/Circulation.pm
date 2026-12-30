@@ -820,6 +820,9 @@ sub CanBookBeIssued {
     }
     return ( \%issuingimpossible, \%needsconfirmation ) if %issuingimpossible;
 
+    my $lent_on_site = $patron && $item_object->is_lent_on_site_to($patron);
+    $onsite_checkout ||= $lent_on_site;
+
     my $item_unblessed = $item_object->unblessed;    # Transition...
     my $issue          = $item_object->checkout;
     my $biblio         = $item_object->biblio;
@@ -1091,7 +1094,10 @@ sub CanBookBeIssued {
     #
     # ITEM CHECKING
     #
-    if ( $item_object->notforloan ) {
+    if ($lent_on_site) {
+
+        # A requested reference copy may be consulted on site
+    } elsif ( $item_object->notforloan ) {
         if ( !C4::Context->preference("AllowNotForLoanOverride") ) {
             $issuingimpossible{NOT_FOR_LOAN}    = 1;
             $issuingimpossible{item_notforloan} = $item_object->notforloan;
@@ -1278,6 +1284,13 @@ sub CanBookBeIssued {
                     $needsconfirmation{'reserve_id'}        = $res->{reserve_id};
                 }
             }
+
+            # Collecting your own request needs no warning
+            $needsconfirmation{'resstackrequest'} = 1
+                if $res
+                && $res->{closed_stack_request}
+                && $res->{borrowernumber} != $patron->borrowernumber
+                && C4::Context->preference('EnableClosedStackRequests');
         }
     }
 
@@ -1680,6 +1693,12 @@ sub AddIssue {
         my $item_object = Koha::Items->find( { barcode => $barcode } )
             or return;    # if we don't get an Item, abort.
         my $item_unblessed = $item_object->unblessed;
+
+        # Decided before the request is filled below
+        if ( $item_object->is_lent_on_site_to($patron) ) {
+            $onsite_checkout = 1;
+            $datedue         = dt_from_string()->set( hour => 23, minute => 59, second => 0 );
+        }
 
         my $branchcode = _GetCircControlBranch( $item_object, $patron );
 

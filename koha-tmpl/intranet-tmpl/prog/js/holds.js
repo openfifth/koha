@@ -282,6 +282,10 @@ $(document).ready(function () {
                                         ")</span>";
                                 }
 
+                                if (oObj.closed_stack_request) {
+                                    title += stack_request_badge();
+                                }
+
                                 return title;
                             },
                         },
@@ -428,7 +432,7 @@ $(document).ready(function () {
                                     return "";
                                 }
 
-                                if (oObj.found) {
+                                if (oObj.found || oObj.closed_stack_request) {
                                     return "";
                                 } else if (oObj.suspend == 1) {
                                     return (
@@ -503,9 +507,13 @@ $(document).ready(function () {
                                     data += "<em>";
                                     if (oObj.found == "W") {
                                         if (oObj.waiting_here) {
-                                            data += __(
-                                                "Item is <strong>waiting here</strong>"
-                                            );
+                                            data += oObj.closed_stack_request
+                                                ? __(
+                                                      "<strong>Ready for collection here</strong>"
+                                                  )
+                                                : __(
+                                                      "Item is <strong>waiting here</strong>"
+                                                  );
                                             if (oObj.desk_name) {
                                                 data +=
                                                     ", " +
@@ -514,9 +522,13 @@ $(document).ready(function () {
                                                     );
                                             }
                                         } else {
-                                            data += __(
-                                                "Item is <strong>waiting</strong>"
-                                            );
+                                            data += oObj.closed_stack_request
+                                                ? __(
+                                                      "<strong>Ready for collection</strong>"
+                                                  )
+                                                : __(
+                                                      "Item is <strong>waiting</strong>"
+                                                  );
                                             data +=
                                                 " " +
                                                 __("at %s").format(
@@ -1317,6 +1329,20 @@ $(document).ready(function () {
     }
 });
 
+function stack_request_badge() {
+    return ` <span class="badge text-bg-info">${__("Stack request")}</span>`;
+}
+
+function pending_stack_request(row) {
+    return row.closed_stack_request && !row.status;
+}
+
+function processing_label(row) {
+    return row.closed_stack_request
+        ? __("Being retrieved")
+        : __("In processing");
+}
+
 async function load_patron_holds_table(biblio_id, split_data) {
     const { name: split_name, value: split_value } = split_data;
     let table_class = `patron_holds_table_${biblio_id}_${split_value}`;
@@ -1422,7 +1448,7 @@ async function load_patron_holds_table(biblio_id, split_data) {
                                     select += '" disabled="disabled">';
                                     selected = " selected='selected' ";
                                     value = "P";
-                                    desc = __("In processing");
+                                    desc = processing_label(row);
                                 } else if (data == i && row.status == "W") {
                                     select += '" disabled="disabled">';
                                     selected = " selected='selected' ";
@@ -1462,7 +1488,7 @@ async function load_patron_holds_table(biblio_id, split_data) {
                             } else if (row.status == "P") {
                                 select +=
                                     '" disabled="disabled"><option value="P" selected="selected">' +
-                                    __("In processing") +
+                                    processing_label(row) +
                                     "</option></select>";
                             } else if (row.status == "W") {
                                 select +=
@@ -1672,13 +1698,24 @@ async function load_patron_holds_table(biblio_id, split_data) {
                                 "Item being transferred to <strong>%s</strong>"
                             ).format(libraryname);
                         } else if (row.status == "P") {
+                            if (row.closed_stack_request) {
+                                return processing_label(row);
+                            }
                             return __(
                                 "Item being processed at <strong>%s</strong>"
                             ).format(libraryname);
                         } else if (row.status == "W") {
-                            return __(
-                                "Item waiting at <strong>%s</strong> since %s"
-                            ).format(libraryname, $date(row.waiting_date));
+                            const waiting_text = row.closed_stack_request
+                                ? __(
+                                      "Ready for collection at <strong>%s</strong> since %s"
+                                  )
+                                : __(
+                                      "Item waiting at <strong>%s</strong> since %s"
+                                  );
+                            return waiting_text.format(
+                                libraryname,
+                                $date(row.waiting_date)
+                            );
                         } else {
                             return branchSelect;
                         }
@@ -1693,6 +1730,14 @@ async function load_patron_holds_table(biblio_id, split_data) {
                             ? `<div>(${__("part of")} <a href="/cgi-bin/koha/reserve/hold-group.pl?hold_group_id=${row.hold_group_id}" class="hold-group">${__("hold group")}</a>)</div>`
                             : "";
 
+                        const non_priority_label =
+                            (row.closed_stack_request
+                                ? stack_request_badge()
+                                : "") +
+                            (row.non_priority
+                                ? `<br/><i>${__("Non priority hold")}</i>`
+                                : "");
+
                         // Handle status cases
                         if (row.status) {
                             return `<a href="/cgi-bin/koha/catalogue/moredetail.pl?biblionumber=${row.biblio_id}&itemnumber=${row.item_id}">${row.item.external_id}</a>${group_hold_message}`;
@@ -1704,8 +1749,11 @@ async function load_patron_holds_table(biblio_id, split_data) {
                                 row.item.external_id || __("No barcode");
                             const itemLink = `<a href="/cgi-bin/koha/catalogue/moredetail.pl?biblionumber=${row.biblio_id}&itemnumber=${row.item_id}">${barcode.escapeHtml ? barcode.escapeHtml() : barcode}</a>`;
 
-                            if (row.item_level_holds_count >= 2) {
-                                return `${__("Only item")} ${itemLink}${group_hold_message}`;
+                            if (
+                                row.item_level_holds_count >= 2 ||
+                                pending_stack_request(row)
+                            ) {
+                                return `${__("Only item")} ${itemLink}${non_priority_label}${group_hold_message}`;
                             }
 
                             return `<select id="change_hold_type" class="change_hold_type ${table_class}" data-id="${row.hold_id}">
@@ -1725,10 +1773,7 @@ async function load_patron_holds_table(biblio_id, split_data) {
                         }
 
                         // Default: Next available
-                        let message = __("Next available");
-                        if (row.non_priority) {
-                            message += `<br/><i>${__("Non priority hold")}</i>`;
-                        }
+                        let message = __("Next available") + non_priority_label;
                         return message + group_hold_message;
                     },
                 },
@@ -1739,6 +1784,7 @@ async function load_patron_holds_table(biblio_id, split_data) {
                     render: function (data, type, row, meta) {
                         if (
                             row.status ||
+                            pending_stack_request(row) ||
                             !CAN_user_reserveforothers_modify_holds_priority
                         ) {
                             return null;
@@ -1824,7 +1870,10 @@ async function load_patron_holds_table(biblio_id, split_data) {
                             );
                         } else {
                             let td = "";
-                            if (SuspendHoldsIntranet) {
+                            if (
+                                SuspendHoldsIntranet &&
+                                !pending_stack_request(row)
+                            ) {
                                 td +=
                                     '<button class="btn btn-default btn-xs toggle-suspend ' +
                                     table_class +

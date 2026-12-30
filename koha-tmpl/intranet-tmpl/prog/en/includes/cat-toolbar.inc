@@ -263,10 +263,10 @@
                 <div class="btn-group">
                     <button class="btn btn-default dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="fa-solid fa-bookmark"></i>
-                        Place hold
+                        [% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]
                     </button>
                     <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" href="/cgi-bin/koha/reserve/request.pl?biblionumber=[% biblionumber | uri %]">Place hold</a></li>
+                        <li><a class="dropdown-item" href="/cgi-bin/koha/reserve/request.pl?biblionumber=[% biblionumber | uri %]">[% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]</a></li>
                         <li
                             ><a class="dropdown-item" href="/cgi-bin/koha/reserve/request.pl?biblionumber=[% biblionumber | uri %]&amp;findborrower=[% holdfor_patron.cardnumber | uri %]"
                                 >Place hold for [% INCLUDE 'patron-title.inc' patron => holdfor_patron no_title => 1 no_html => 1 %]</a
@@ -276,7 +276,9 @@
                 </div>
             [% ELSE %]
                 <div class="btn-group"
-                    ><a id="placehold" class="btn btn-default" href="/cgi-bin/koha/reserve/request.pl?biblionumber=[% biblionumber | html %]" role="button"><i class="fa-solid fa-bookmark"></i> Place hold</a></div
+                    ><a id="placehold" class="btn btn-default" href="/cgi-bin/koha/reserve/request.pl?biblionumber=[% biblionumber | html %]" role="button"
+                        ><i class="fa-solid fa-bookmark"></i> [% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]</a
+                    ></div
                 >
             [% END %]
         [% END %]

@@ -94,7 +94,10 @@ sub add {
             $can_place_hold =
                 $itemnumber
                 ? C4::Reserves::CanItemBeReserved( $patron, $item, $patron_home )
-                : C4::Reserves::CanBookBeReserved( $patron_id, $params->{biblio_id}, $patron_home );
+                : C4::Reserves::CanBookBeReserved(
+                $patron_id, $params->{biblio_id}, $patron_home,
+                { title_level => 1 }
+                );
             $pickup_id = $patron_home if $can_place_hold->{status} eq 'OK';
             unless ( $can_place_hold->{status} eq 'OK' ) {
                 warn "Patron("
@@ -108,7 +111,10 @@ sub add {
             $can_place_hold =
                 $itemnumber
                 ? C4::Reserves::CanItemBeReserved( $patron, $item, $pickup_id )
-                : C4::Reserves::CanBookBeReserved( $patron_id, $params->{biblio_id}, $pickup_id );
+                : C4::Reserves::CanBookBeReserved(
+                $patron_id, $params->{biblio_id}, $pickup_id,
+                { title_level => 1 }
+                );
         }
 
         unless ( $can_place_hold->{status} eq 'OK' ) {

@@ -137,7 +137,7 @@
                 [% INCLUDE 'biblio-title.inc' link =1 %]
             [% END %]
             [% WRAPPER breadcrumb_item bc_active= 1 %]
-                <span>Place a hold</span>
+                <span>[% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]</span>
             [% END %]
         [% ELSE %]
             [% IF ( patron ) %]
@@ -298,7 +298,7 @@
     [% END %]
 
     [% UNLESS ( multi_hold ) %]
-        <h2>Place hold on [% INCLUDE 'biblio-title.inc' link = 1 %] [% IF biblio.author %]by [% biblio.author | html %][% END %]</h2>
+        <h2>[% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]: [% INCLUDE 'biblio-title.inc' link = 1 %] [% IF biblio.author %]by [% biblio.author | html %][% END %]</h2>
 
         [% IF ( patron && reserve_charge ) %]
             <div class="alert alert-warning" id="reserve_fee">
@@ -383,7 +383,7 @@
     [% ELSIF club %]
         <div class="alert alert-warning visually-hidden clubalert"> </div>
         <fieldset class="rows">
-            <legend>Hold details</legend>
+            <legend>[% IF biblio.hold_action == 'stack_request' %]Request details[% ELSE %]Hold details[% END %]</legend>
             <form action="/api/v1/clubs/[% club.id | html %]/holds" method="post" name="form" id="club-request-form">
                 [% INCLUDE 'csrf-token.inc' %]
                 <input type="hidden" name="op" value="cud-noop" />
@@ -473,7 +473,7 @@
                             <th>Information</th>
                         </tr>
                         [% FOREACH biblioloo IN biblioloop %]
-                            <tr [% IF biblioloo.warn %]class="onissue"[% END %]>
+                            <tr class="[% IF biblioloo.warn %]onissue[% END %]">
                                 <td>
                                     [% UNLESS ( biblioloo.warn ) %]
                                         <input class="multi_hold_item_checkbox" type="checkbox" checked="checked" title="[% biblioloo.biblionumber | html %]" />
@@ -654,7 +654,7 @@
                 [% INCLUDE 'csrf-token.inc' %]
                 <input type="hidden" name="op" value="cud-placerequest" />
                 <fieldset class="rows">
-                    <legend>Hold details</legend>
+                    <legend>[% IF biblio.hold_action == 'stack_request' %]Request details[% ELSE %]Hold details[% END %]</legend>
 
                     <input type="hidden" name="borrowernumber" value="[% patron.borrowernumber | html %]" />
                     [% FOREACH biblionumber IN biblionumbers %]
@@ -715,6 +715,8 @@
                         </li>
                     </ol>
                 </fieldset>
+                [% biblio_info = biblioloop.0 %]
+
                 <fieldset class="rows any_specific">
                     <legend>
                         [% IF force_hold_level == 'item' || force_hold_level == 'item_group' %]
@@ -726,7 +728,15 @@
                         [% ELSE %]
                             <input type="radio" id="requestany" name="request" checked="checked" value="Any" />
                         [% END %]
-                        <label for="requestany" class="inline"> Hold next available item: </label>
+                        <label for="requestany" class="inline">
+                            [% IF biblio.hold_action == 'mixed' && Koha.Preference('ClosedStackCopiesFillTitleHolds') %]
+                                Next available copy (hold); stack copies are used last:
+                            [% ELSIF biblio.hold_action == 'mixed' %]
+                                Next available open shelf copy (hold); stack copies are not included:
+                            [% ELSE %]
+                                Hold next available item:
+                            [% END %]
+                        </label>
                     </legend>
                     <input type="hidden" name="alreadyreserved" value="[% alreadyreserved | html %]" />
                     <fieldset class="enable_request_any disable_request_group disable_request_specific">
@@ -787,7 +797,6 @@
 
                 <hr />
 
-                [% biblio_info = biblioloop.0 %]
                 <!-- ItemGroup level holds -->
                 [% IF Koha.Preference('EnableItemGroupHolds') && biblio_info.object.item_groups.count %]
                     <fieldset class="rows any_specific">
@@ -892,7 +901,7 @@
                         [% ELSE %]
                             <input type="radio" id="requestspecificitem" name="request" class="requestspecific" />
                         [% END %]
-                        <label for="requestspecificitem" class="inline"> Hold a specific item </label>
+                        <label for="requestspecificitem" class="inline">[% IF biblio.hold_action == 'stack_request' %]Request a specific item[% ELSE %]Hold a specific item[% END %]</label>
                     </legend>
 
                     <fieldset class="enable_request_specific disable_request_any disable_request_group">
@@ -1031,7 +1040,10 @@
                                                     <span class="itypetext">[% itemloo.itemtype.translated_description | html %]</span>
                                                 </td>
                                             [% END %]
-                                            <td> [% itemloo.barcode | html %] </td>
+                                            <td>
+                                                [% itemloo.barcode | html %]
+                                                [% IF itemloo.stack_copy %]<span class="badge text-bg-info">Stack</span>[% END %]
+                                            </td>
                                             [% IF Koha.Preference('EnableItemGroupHolds') && biblio_info.object.item_groups.count %]
                                                 <td> [% itemloo.object.item_group.description | html %] </td>
                                             [% END %]
@@ -1045,7 +1057,7 @@
                                             [% IF itemdata_enumchron %]
                                                 <td> [% itemloo.enumchron | html %] </td>
                                             [% END %]
-                                            <td [% IF itemloo.onloan %]data-order="[% itemloo.date_due | html %]"[% END %]>
+                                            [% item_status = BLOCK %]
                                                 [% IF ( itemloo.onloan ) %]
                                                     <span class="checkedout">Due [% itemloo.date_due | $KohaDates as_due_date => 1 %]</span>
                                                 [% ELSE %]
@@ -1111,7 +1123,12 @@
                                                 [% ELSIF ( itemloo.notforloanitype ) %]
                                                     <span class="nfl">Not for loan (Itemtype not for loan)</span>
                                                 [% END %]
-                                            </td>
+                                            [% END %]
+                                            [% IF itemloo.onloan %]
+                                                <td data-order="[% itemloo.date_due | html %]">[% item_status | $raw %]</td>
+                                            [% ELSE %]
+                                                <td>[% item_status | $raw %]</td>
+                                            [% END %]
                                         </tr>
                                     [% END # / UNLESS itemloo.hide %]
                                 [% END # /FOREACH itemloo %]
@@ -1127,11 +1144,11 @@
                         <fieldset class="action">
                             [% IF ( patron.borrowernumber ) %]
                                 [% IF ( override_required ) %]
-                                    <button type="submit" id="hold_item_btn" class="btn btn-primary"><i class="fa fa-exclamation-triangle "></i> Place hold</button>
+                                    <button type="submit" id="hold_item_btn" class="btn btn-primary"><i class="fa fa-exclamation-triangle "></i> [% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]</button>
                                 [% ELSIF ( none_available ) %]
-                                    <button type="submit" id="hold_item_btn" disabled="disabled" class="btn btn-primary btn-disabled">Place hold</button>
+                                    <button type="submit" id="hold_item_btn" disabled="disabled" class="btn btn-primary btn-disabled">[% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]</button>
                                 [% ELSE %]
-                                    <button type="submit" id="hold_item_btn" class="btn btn-primary">Place hold</button>
+                                    <button type="submit" id="hold_item_btn" class="btn btn-primary">[% INCLUDE 'hold-action-label.inc' action = biblio.hold_action %]</button>
                                 [% END %]
                             [% END %]
                         </fieldset>
@@ -1143,7 +1160,7 @@
         [% ELSE # /UNLESS multi_hold %]
             <form action="placerequest.pl" method="post" name="form" id="hold-request-form">
                 <fieldset class="rows">
-                    <legend>Hold details</legend>
+                    <legend>[% IF biblio.hold_action == 'stack_request' %]Request details[% ELSE %]Hold details[% END %]</legend>
                     [% INCLUDE 'csrf-token.inc' %]
                     <input type="hidden" name="op" value="cud-placerequest" />
                     <input type="hidden" name="multi_holds" id="multi_holds" value="1" />
@@ -1212,7 +1229,7 @@
                             <th>Information</th>
                         </tr>
                         [% FOREACH biblioloo IN biblioloop %]
-                            <tr [% IF biblioloo.warn %]class="onissue"[% END %]>
+                            <tr class="[% IF biblioloo.warn %]onissue[% END %]">
                                 <td>
                                     [% UNLESS ( biblioloo.warn ) %]
                                         <input
@@ -1287,6 +1304,10 @@
                                         <ul
                                             ><li> <strong>No items are available</strong> to be placed on hold</li></ul
                                         >
+                                    [% END %]
+
+                                    [% IF Koha.Preference('EnableClosedStackRequests') && itemloo.is_closed_stack %]
+                                        <br /><span>Closed stack</span>
                                     [% END %]
                                 </td>
                             </tr>
@@ -1382,6 +1403,7 @@
                                     </h3>
                                 [% END %]
 
+                                [%# Priority choices span the complete record queue, including holds outside this view. %]
                                 [% IF Koha.Preference('HoldsSplitQueue') == 'branch' %]
                                     [% IF biblioloo.hold_branches.empty %]
                                         <div class="holds_by_library">

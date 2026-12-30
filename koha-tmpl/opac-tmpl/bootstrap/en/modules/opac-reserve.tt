@@ -5,6 +5,9 @@
 [% USE Price %]
 [% USE ItemTypes %]
 [% USE AuthorisedValues %]
+[%# Wording follows what placing on a single record would do %]
+[% page_action = bibitemloop.size == 1 ? bibitemloop.0.hold_action : 'hold' %]
+[% word_for_stack = page_action && page_action != 'hold' %]
 [% PROCESS 'i18n.inc' %]
 [% PROCESS 'html_helpers.inc' %]
 [% SET reserve_input_type = 'radio' %]
@@ -14,7 +17,7 @@
 [% INCLUDE 'doc-head-open.inc' %]
 <title
     >[% FILTER collapse %]
-        [% t("Placing a hold") | html %]
+        [% IF word_for_stack %][% INCLUDE 'hold-action-label.inc' action = page_action %][% ELSE %][% t("Placing a hold") | html %][% END %]
         &rsaquo; [% PROCESS 'library_name_title' %]
     [% END %]</title
 >
@@ -29,13 +32,21 @@
 <main class="main">
     [% WRAPPER breadcrumbs %]
         [% WRAPPER breadcrumb_item bc_active= 1 %]
-            <span>Placing a hold</span>
+            [% IF word_for_stack %]
+                <span>[% INCLUDE 'hold-action-label.inc' action = page_action %]</span>
+            [% ELSE %]
+                <span>Placing a hold</span>
+            [% END %]
         [% END %]
     [% END #/ WRAPPER breadcrumbs %]
 
     <div class="container-fluid">
         <div id="holds" class="maincontent">
-            <h1>Placing a hold</h1>
+            [% IF word_for_stack %]
+                <h1>[% INCLUDE 'hold-action-label.inc' action = page_action %]</h1>
+            [% ELSE %]
+                <h1>Placing a hold</h1>
+            [% END %]
             [% IF ( message ) %]
                 <div id="holdmessages" class="alert alert-warning">
                     <h2>Sorry, you cannot place holds.</h2>
@@ -106,7 +117,7 @@
 
             [% UNLESS ( message ) %]
                 [% UNLESS ( none_available ) %]
-                    <h2>Confirm holds for:[% INCLUDE 'patron-title.inc' patron = logged_in_user %] ([% logged_in_user.cardnumber | html %])</h2>
+                    <h2>[% IF page_action == 'stack_request' %]Confirm stack request for:[% ELSE %]Confirm holds for:[% END %][% INCLUDE 'patron-title.inc' patron = logged_in_user %] ([% logged_in_user.cardnumber | html %])</h2>
                 [% END # / UNLESS none_available %]
 
                 [% IF ( new_reserves_allowed ) %]
@@ -129,6 +140,7 @@
                             </fieldset>
                         </div>
                     [% END %]
+
                     <!-- These values are set dynamically by js -->
                     <input type="hidden" name="biblionumbers" id="biblionumbers" />
                     <input type="hidden" name="selecteditems" id="selections" />
@@ -138,9 +150,9 @@
                                 [% IF bibitemloo.forced_hold_level %]
                                     <div class="alert alert-info forced_hold_level">
                                         [% IF bibitemloo.forced_hold_level == 'item' %]
-                                            <span>You already have at least one item level hold on this title. All further holds must be item level.</span>
+                                            <span>Hold policy requires holds to be item level.</span>
                                         [% ELSE %]
-                                            <span>You already have at least one record level hold on this title. All further holds must be record level.</span>
+                                            <span>Hold policy requires holds to be record level.</span>
                                         [% END %]
                                     </div>
                                 [% END %]
@@ -384,7 +396,15 @@
                                                     <!-- ITEM HOLDS -->
                                                     <li class="lradio place_on_type" style="display:none;">
                                                         [% UNLESS bibitemloo.forced_hold_level == 'item' || bibitemloo.forced_hold_level == 'item_group' || bibitemloo.force_hold %]
-                                                            <label class="radio inline" for="reqany_[% bibitemloo.biblionumber | html %]">Next available item</label>
+                                                            <label class="radio inline" for="reqany_[% bibitemloo.biblionumber | html %]">
+                                                                [% IF bibitemloo.hold_action == 'mixed' && Koha.Preference('ClosedStackCopiesFillTitleHolds') %]
+                                                                    Next available copy (hold); stack copies are used last
+                                                                [% ELSIF bibitemloo.hold_action == 'mixed' %]
+                                                                    Next available open shelf copy (hold); stack copies are not included
+                                                                [% ELSE %]
+                                                                    Next available item
+                                                                [% END %]
+                                                            </label>
                                                             <input type="radio" name="reqtype_[% bibitemloo.biblionumber | html %]" id="reqany_[% bibitemloo.biblionumber | html %]" class="selectany" value="Any" checked="checked" />
                                                         [% END %]
                                                         <label class="radio inline" for="reqspecific_[% bibitemloo.biblionumber | html %]">A specific item</label>
@@ -486,7 +506,11 @@
                                                                         </td>
                                                                     [% END %]
 
-                                                                    <td class="barcode">[% itemLoo.barcode | html %]</td>
+                                                                    <td class="barcode">
+                                                                        [% itemLoo.barcode | html %]
+                                                                        [% IF itemLoo.stack_copy %]<span class="badge text-bg-info">Stack</span>[% END %]
+                                                                        [% IF itemLoo.collect_at %]<span class="hint">Collect at [% Branches.GetName( itemLoo.collect_at ) | html %]</span>[% END %]
+                                                                    </td>
                                                                     [% UNLESS ( singleBranchMode ) %]
                                                                         <td class="homebranch">[% Branches.GetName( itemLoo.homebranch) | html %]</td>
                                                                         <td class="holdingbranch">[% Branches.GetName( itemLoo.holdingbranch ) | html %]</td>
@@ -573,7 +597,11 @@
                     ><!-- #bigloop -->
 
                     [% UNLESS ( none_available ) %]
-                        <input type="submit" value="Confirm hold" class="btn btn-primary placehold" />
+                        [% IF page_action == 'stack_request' %]
+                            <input type="submit" value="Confirm stack request" class="btn btn-primary placehold" />
+                        [% ELSE %]
+                            <input type="submit" value="Confirm hold" class="btn btn-primary placehold" />
+                        [% END %]
                     [% END %]
                 </form>
             [% END # / UNLESS message %]

@@ -228,6 +228,10 @@ if ( $op eq 'cud-place_reserve' ) {
             }
         }
 
+        if ( $item && $item->can_be_stack_requested ) {
+            $branch = $item->holdingbranch;
+        }
+
         # if we have an item, we are placing the hold on the item's bib, in case of analytics
         if ($item) {
             $biblioNum = $item->biblionumber;
@@ -257,7 +261,10 @@ if ( $op eq 'cud-place_reserve' ) {
             }
 
         } else {
-            my $status = CanBookBeReserved( $borrowernumber, $biblioNum, $branch, { itemtype => $itemtype } )->{status};
+            my $status = CanBookBeReserved(
+                $borrowernumber, $biblioNum, $branch,
+                { itemtype => $itemtype, title_level => 1 }
+            )->{status};
             if ( $status eq 'OK' ) {
                 $canreserve = 1;
             } else {
@@ -429,6 +436,8 @@ foreach my $biblioNum (@biblionumbers) {
     foreach my $item ( @{ $biblioData->{items} } ) {
 
         my $item_info = $item->unblessed;
+        $item_info->{stack_copy}     = $item->uses_closed_stack_requests;
+        $item_info->{collect_at}     = $item->holdingbranch if $item->can_be_stack_requested;
         $item_info->{holding_branch} = $item->holding_branch;
         $item_info->{home_branch}    = $item->home_branch;
         if ($itemLevelTypes) {
@@ -475,7 +484,10 @@ foreach my $biblioNum (@biblionumbers) {
             if ( $opac_hold_policy ne 'N' ) {    # If Y or F
                 $item_info->{available} = 1;
                 $numCopiesOPACAvailable++;
-                $biblioLoopIter{force_hold} = 1 if $opac_hold_policy eq 'F';
+
+                # A stack copy must be picked individually, but that says nothing
+                # about the record's other copies
+                $biblioLoopIter{force_hold} = 1 if $opac_hold_policy eq 'F' && !$item->uses_closed_stack_requests;
             }
             $numCopiesAvailable++;
         }
@@ -571,6 +583,15 @@ foreach my $biblioNum (@biblionumbers) {
             found          => undef,
         }
     )->forced_hold_level();
+
+    # With no open copy to fill a title level hold, a copy must be chosen
+    $forced_hold_level //= 'item'
+        if $biblio->items->filter_by_closed_stack->count
+        && ( $biblio->hold_action eq 'stack_request'
+        || CanBookBeReserved( $borrowernumber, $biblioNum, undef, { title_level => 1 } )->{status} ne 'OK' );
+
+    $biblioLoopIter{hold_action} = $biblio->hold_action;
+
     if ($forced_hold_level) {
         $biblioLoopIter{force_hold}        = 1 if $forced_hold_level eq 'item';
         $biblioLoopIter{force_hold}        = 0 if $forced_hold_level eq 'item_group';

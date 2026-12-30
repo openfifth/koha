@@ -184,21 +184,21 @@
                     <li class="needsconfirm reserve_waiting"
                         >Item <em>[% getTitleMessageIteminfo | html %]</em> ([% getBarcodeMessageIteminfo | html %]) has been waiting for
                         <a href="/cgi-bin/koha/members/moremember.pl?borrowernumber=[% resborrowernumber | uri %]">[% resfirstname | html %] [% ressurname | html %]</a> ([% rescardnumber | html %]) at
-                        [% Branches.GetName( resbranchcode ) | html %] since [% reswaitingdate | $KohaDates %]</li
-                    >
+                        [% Branches.GetName( resbranchcode ) | html %] since [% reswaitingdate | $KohaDates %] [% IF resstackrequest %](stack request)[% END %]
+                    </li>
                 [% END %]
 
                 [% IF ( TRANSFERRED ) %]
                     <li class="needsconfirm transferred"
                         >Item <em>[% getTitleMessageIteminfo | html %]</em> ([% getBarcodeMessageIteminfo | html %]) is on hold for
                         <a href="/cgi-bin/koha/members/moremember.pl?borrowernumber=[% resborrowernumber | uri %]">[% resfirstname | html %] [% ressurname | html %]</a> ([% rescardnumber | html %]) and being transferred to
-                        [% Branches.GetName( resbranchcode ) | html %]</li
-                    >
+                        [% Branches.GetName( resbranchcode ) | html %] [% IF resstackrequest %](stack request)[% END %]
+                    </li>
                 [% END %]
 
                 [% IF ( PROCESSING ) %]
                     <li class="needsconfirm processing"
-                        >Item <em>[% getTitleMessageIteminfo | html %]</em> ([% getBarcodeMessageIteminfo | html %]) is being processed for
+                        >Item <em>[% getTitleMessageIteminfo | html %]</em> ([% getBarcodeMessageIteminfo | html %]) is [% IF resstackrequest %]being retrieved from the stacks for[% ELSE %]being processed for[% END %]
                         <a href="/cgi-bin/koha/members/moremember.pl?borrowernumber=[% resborrowernumber | uri %]">[% resfirstname | html %] [% ressurname | html %]</a> ([% rescardnumber | html %]) at
                         [% Branches.GetName( resbranchcode ) | html %]</li
                     >
@@ -206,7 +206,7 @@
 
                 [% IF ( RESERVED ) %]
                     <li class="needsconfirm reserved"
-                        >Item <em>[% getTitleMessageIteminfo | html %]</em> ([% getBarcodeMessageIteminfo | html %]) has been on hold for
+                        >Item <em>[% getTitleMessageIteminfo | html %]</em> ([% getBarcodeMessageIteminfo | html %]) [% IF resstackrequest %]has been requested from the stacks by[% ELSE %]has been on hold for[% END %]
                         <a href="/cgi-bin/koha/members/moremember.pl?borrowernumber=[% resborrowernumber | uri %]">[% resfirstname | html %] [% ressurname | html %]</a> ([% rescardnumber | html %]) at
                         [% Branches.GetName( resbranchcode ) | html %] since [% resreservedate | $KohaDates %]</li
                     >

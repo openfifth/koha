@@ -32,6 +32,10 @@ use Exception::Class (
         description => "Found holds cannot be suspended",
         fields      => ['status']
     },
+    'Koha::Exceptions::Hold::CannotSuspendStackRequest' => {
+        isa         => 'Koha::Exceptions::Hold',
+        description => 'Pending closed stack requests cannot be suspended'
+    },
     'Koha::Exceptions::Hold::InvalidPickupLocation' => {
         isa         => 'Koha::Exceptions::Hold',
         description => 'The supplied pickup location is not valid'

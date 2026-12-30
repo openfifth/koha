@@ -240,6 +240,14 @@ Is this a non priority hold
 
 The id of a group of titles reservations fulfilled when one title is picked
 
+=head2 closed_stack_request
+
+  data_type: 'tinyint'
+  default_value: 0
+  is_nullable: 0
+
+was this hold placed as a closed stack request
+
 =cut
 
 __PACKAGE__->add_columns(
@@ -316,6 +324,8 @@ __PACKAGE__->add_columns(
     is_foreign_key => 1,
     is_nullable => 1,
   },
+  "closed_stack_request",
+  { data_type => "tinyint", default_value => 0, is_nullable => 0 },
 );
 
 =head1 PRIMARY KEY
@@ -488,8 +498,8 @@ __PACKAGE__->belongs_to(
 );
 
 
-# Created by DBIx::Class::Schema::Loader v0.07051 @ 2025-09-16 10:19:22
-# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:RLh8fPWOVtWzG3VGOXyz6Q
+# Created by DBIx::Class::Schema::Loader v0.07053 @ 2026-12-30 15:13:08
+# DO NOT MODIFY THIS OR ANYTHING ABOVE! md5sum:Y/JQq5toBvLX0nV0rZZeCg
 
 __PACKAGE__->belongs_to(
   "item",
@@ -540,10 +550,11 @@ __PACKAGE__->belongs_to(
 );
 
 __PACKAGE__->add_columns(
-    '+item_level_hold' => { is_boolean => 1 },
-    '+lowestPriority'  => { is_boolean => 1 },
-    '+suspend'         => { is_boolean => 1 },
-    '+non_priority'    => { is_boolean => 1 }
+    '+item_level_hold'                   => { is_boolean => 1 },
+    '+lowestPriority'                    => { is_boolean => 1 },
+    '+suspend'                           => { is_boolean => 1 },
+    '+non_priority'                      => { is_boolean => 1 },
+    '+closed_stack_request'              => { is_boolean => 1 },
 );
 
 =head2 koha_object_class

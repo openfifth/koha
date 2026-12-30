@@ -796,7 +796,7 @@ sub HoldTitle {
     my $title = $biblio ? $biblio->title : '';
 
     # Check if the biblio can be reserved
-    my $code = CanBookBeReserved( $borrowernumber, $biblionumber )->{status};
+    my $code = CanBookBeReserved( $borrowernumber, $biblionumber, undef, { title_level => 1 } )->{status};
     return { code => $code } unless ( $code eq 'OK' );
 
     my $branch;

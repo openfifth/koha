@@ -24,7 +24,8 @@ use CGI        qw ( -utf8 );
 use C4::Output qw( output_html_with_http_headers );
 use C4::Auth   qw( get_template_and_user );
 use C4::Koha;
-use C4::Tags qw( get_count_by_tag_status );
+use C4::Tags        qw( get_count_by_tag_status );
+use Koha::DateUtils qw( dt_from_string );
 use Koha::AdditionalContents;
 use Koha::Patron::Modifications;
 use Koha::Patron::Discharge;
@@ -155,6 +156,18 @@ if ( C4::Context->preference('PatronSelfRegistrationAlert') ) {
     );
 }
 
+my $pending_closed_stack_requests = C4::Context->preference('EnableClosedStackRequests')
+    ? Koha::Holds->search(
+    {
+        'me.closed_stack_request' => 1,
+        'me.found'                => undef,
+        'me.reservedate'          => { '<=' => dt_from_string->ymd },
+        'item.holdingbranch'      => C4::Context->userenv->{branch},
+    },
+    { join => 'item' }
+    )->count
+    : 0;
+
 $template->param(
     pendingcomments                => $pendingcomments,
     pendingtags                    => $pendingtags,
@@ -162,6 +175,7 @@ $template->param(
     pending_discharge_requests     => $pending_discharge_requests,
     pending_article_requests       => $pending_article_requests,
     pending_problem_reports        => $pending_problem_reports,
+    pending_closed_stack_requests  => $pending_closed_stack_requests,
 );
 
 if (   $flags

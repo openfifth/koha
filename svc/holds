@@ -91,6 +91,7 @@ while ( my $h = $holds_rs->next() ) {
     my @subtitles = split( / \| /, $biblio->subtitle() // '' );
     my $hold      = {
         DT_RowId              => $h->reserve_id(),
+        closed_stack_request  => $h->is_stack_request,
         biblionumber          => $biblionumber,
         title                 => $biblio->title(),
         subtitle              => \@subtitles,

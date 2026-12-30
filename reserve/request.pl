@@ -176,7 +176,7 @@ if ( $op eq 'cud-move' ) {
     my $reserve_id    = $input->param('reserve_id');
     my $suspend_until = $input->param('suspend_until');
     my $hold          = Koha::Holds->find($reserve_id);
-    $hold->suspend_hold($suspend_until) if $hold;
+    $hold->suspend_hold($suspend_until) if $hold && !$hold->is_pending_stack_request;
 } elsif ( $op eq 'cud-unsuspend' ) {
     my $reserve_id = $input->param('reserve_id');
     my $hold       = Koha::Holds->find($reserve_id);
@@ -414,7 +414,16 @@ if (   ( $findborrower && $borrowernumber_hold || $findclub && $club_hold )
                     found          => undef,
                 }
             );
-            $template->param( force_hold_level => $holds->forced_hold_level() );
+
+            my $forced_hold_level = $holds->forced_hold_level();
+
+            # With no open copy to fill a title level hold, a copy must be chosen
+            $forced_hold_level //= 'item'
+                if $biblio->items->filter_by_closed_stack->count
+                && ( $biblio->hold_action eq 'stack_request'
+                || CanBookBeReserved( $patron->borrowernumber, $biblionumber, undef, { title_level => 1 } )->{status}
+                ne 'OK' );
+            $template->param( force_hold_level => $forced_hold_level );
 
             # For a librarian to be able to place multiple record holds for a patron for a record,
             # we must find out what the maximum number of holds they can place for the patron is
@@ -458,7 +467,8 @@ if (   ( $findborrower && $borrowernumber_hold || $findclub && $club_hold )
             for my $item_object (@items) {
                 my $do_check;
                 my $item = $item_object->unblessed;
-                $item->{object} = $item_object;
+                $item->{object}     = $item_object;
+                $item->{stack_copy} = $item_object->uses_closed_stack_requests;
                 if ($patron) {
                     $do_check = $patron->do_check_for_previous_checkout($item) if $wants_check;
                     if ( $do_check && $wants_check ) {
@@ -685,7 +695,11 @@ if (   ( $findborrower && $borrowernumber_hold || $findclub && $club_hold )
                     )->unblessed
                 }
             };
-            $total_holds = Koha::Holds->search( { biblionumber => $biblionumber } )->count;
+            my $holds_rs = Koha::Holds->search(
+                { 'me.biblionumber' => $biblionumber },
+                { order_by          => 'priority' }
+            );
+            $total_holds = $holds_rs->count;
             my $branches = Koha::Holds->search(
                 {
                     biblionumber => $biblionumber,

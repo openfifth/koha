@@ -55,6 +55,11 @@
         <li>
             <a href="/cgi-bin/koha/circ/pendingreserves.pl">Holds to pull</a>
         </li>
+        [% IF Koha.Preference('EnableClosedStackRequests') %]
+            <li>
+                <a href="/cgi-bin/koha/circ/closed-stack-requests.pl" title="Closed stack requests"><i class="fa-solid fa-box-archive fa-fw" aria-hidden="true"></i><span class="menu-label">Closed stack requests</span></a>
+            </li>
+        [% END %]
         <li>
             <a href="/cgi-bin/koha/circ/waitingreserves.pl">Holds awaiting pickup</a>
         </li>

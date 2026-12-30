@@ -179,7 +179,7 @@ sub add {
             my $can_hold_be_placed =
                 $item
                 ? C4::Reserves::CanItemBeReserved( $patron, $item )
-                : C4::Reserves::CanBookBeReserved( $patron_id, $biblio_id );
+                : C4::Reserves::CanBookBeReserved( $patron_id, $biblio_id, undef, { title_level => 1 } );
 
             unless ( $can_hold_be_placed->{status} eq 'OK' ) {
                 return $c->render(
@@ -437,7 +437,12 @@ sub suspend {
             }
         );
     } catch {
-        if ( blessed $_ and $_->isa('Koha::Exceptions::Hold::CannotSuspendFound') ) {
+        if (
+            blessed $_
+            and (  $_->isa('Koha::Exceptions::Hold::CannotSuspendFound')
+                or $_->isa('Koha::Exceptions::Hold::CannotSuspendStackRequest') )
+            )
+        {
             return $c->render( status => 400, openapi => { error => "$_" } );
         }
 
@@ -469,6 +474,8 @@ sub suspend_bulk {
 
                     return $c->render_resource_not_found( "Hold", "id", $hold_id )
                         unless $hold;
+
+                    next if $hold->is_pending_stack_request;
 
                     $hold->suspend_hold($end_date);
                     $hold->discard_changes;

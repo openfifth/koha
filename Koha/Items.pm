@@ -26,6 +26,9 @@ use C4::Context;
 use C4::Biblio qw( GetMarcStructure GetMarcFromKohaField );
 use C4::Circulation;
 
+use Koha::DateUtils qw( dt_from_string );
+use Koha::Item::Transfers;
+use Koha::Checkouts;
 use Koha::Database;
 use Koha::SearchEngine::Indexer;
 
@@ -99,6 +102,8 @@ sub filter_by_for_hold {
         )->get_column('itemtype');
     }
 
+    my @rule_not_allowed_itypes = @hold_not_allowed_itypes;
+
     # We also forbid holds on any marked not for loan at the item level
     push @hold_not_allowed_itypes, Koha::ItemTypes->search( { notforloan => 1 } )->get_column('itemtype');
     @hold_not_allowed_itypes = uniq @hold_not_allowed_itypes;
@@ -111,24 +116,28 @@ sub filter_by_for_hold {
         ( C4::Context->only_my_library()                      ? ( homebranch => C4::Context::mybranch() ) : () ),
     };
 
-    if ( C4::Context->preference("item-level_itypes") ) {
-        return $self->search(
+    my $type_column = C4::Context->preference("item-level_itypes") ? 'itype' : 'biblioitem.itemtype';
+
+    # Closed stack copies are requested rather than borrowed from the shelf,
+    # so "not for loan" does not stop a hold on them
+    if ( C4::Context->preference('EnableClosedStackRequests') ) {
+        delete $params->{notforloan};
+        $params->{-or} = [
             {
-                %$params,
-                itype => { -not_in => \@hold_not_allowed_itypes },
-            }
-        );
-    } else {
-        return $self->search(
-            {
-                %$params,
-                'biblioitem.itemtype' => { -not_in => \@hold_not_allowed_itypes },
+                is_closed_stack => 0,
+                notforloan      => { '<='    => 0 },
+                $type_column    => { -not_in => \@hold_not_allowed_itypes },
             },
             {
-                join => 'biblioitem',
-            }
-        );
+                is_closed_stack => 1,
+                $type_column    => { -not_in => \@rule_not_allowed_itypes },
+            },
+        ];
+    } else {
+        $params->{$type_column} = { -not_in => \@hold_not_allowed_itypes };
     }
+
+    return $self->search( $params, C4::Context->preference("item-level_itypes") ? {} : { join => 'biblioitem' } );
 }
 
 =head3 filter_by_visible_in_opac
@@ -372,6 +381,91 @@ sub filter_by_available {
     );
 }
 
+=head3 filter_by_stack_requestable
+
+    my $requestable = $items->filter_by_stack_requestable;
+
+The items a hold placed now would make a closed stack request of: flagged,
+present, not checked out, not in transfer and without holds. Empty while closed
+stack requests are disabled.
+
+=cut
+
+sub filter_by_stack_requestable {
+    my ($self) = @_;
+
+    return $self->empty unless C4::Context->preference('EnableClosedStackRequests');
+
+    # A hold for a later date does not take the copy until that date
+    my $held = Koha::Holds->search(
+        {
+            itemnumber => { '!=' => undef },
+            -or        => [ { reservedate => { '<=' => dt_from_string->ymd } }, { found => { '!=' => undef } } ],
+        }
+    )->_resultset->get_column('itemnumber');
+    my $out    = Koha::Checkouts->search->_resultset->get_column('itemnumber');
+    my $moving = Koha::Item::Transfers->search->filter_by_current->_resultset->get_column('itemnumber');
+
+    return $self->search(
+        {
+            'me.is_closed_stack' => 1,
+            'me.itemlost'        => 0,
+            'me.withdrawn'       => 0,
+            'me.onloan'          => undef,
+            ( C4::Context->preference('AllowHoldsOnDamagedItems') ? () : ( 'me.damaged' => 0 ) ),
+            -and => [
+                { 'me.itemnumber' => { -not_in => $held->as_query } },
+                { 'me.itemnumber' => { -not_in => $out->as_query } },
+                { 'me.itemnumber' => { -not_in => $moving->as_query } },
+            ],
+        }
+    );
+}
+
+=head3 filter_by_on_open_shelf
+
+    my $open_copies = $items->filter_by_on_open_shelf;
+
+Open shelf copies which are available to fill a hold now.
+
+=cut
+
+sub filter_by_on_open_shelf {
+    my ($self) = @_;
+
+    require Koha::Holds;
+    my @in_transit = Koha::Item::Transfers->filter_by_current->search->get_column('itemnumber');
+    my @held =
+        Koha::Holds->search( { found => { '!=' => undef }, itemnumber => { '!=' => undef } } )
+        ->get_column('itemnumber');
+
+    return $self->search(
+        {
+            'me.is_closed_stack' => 0,
+            'me.onloan'          => undef,
+            'me.notforloan'      => 0,
+            'me.itemnumber'      => { -not_in => [ @in_transit, @held ] },
+        }
+    )->filter_by_for_hold;
+}
+
+=head3 filter_by_closed_stack
+
+  my $filterd_items = $items->filter_by_closed_stack;
+
+Returns a new resultset, containing only those items that are flagged as
+"closed stack".
+
+=cut
+
+sub filter_by_closed_stack {
+    my ($self) = @_;
+
+    return $self->empty unless C4::Context->preference('EnableClosedStackRequests');
+
+    return $self->search( { is_closed_stack => 1 } );
+}
+
 =head3 move_to_biblio
 
  $items->move_to_biblio($to_biblio);
@@ -456,8 +550,14 @@ Callback function to call after an item has been modified
 sub batch_update {
     my ( $self, $params ) = @_;
 
-    my $regex_mod                         = $params->{regex_mod}  || {};
-    my $new_values                        = $params->{new_values} || {};
+    my $regex_mod  = { %{ $params->{regex_mod}  || {} } };
+    my $new_values = { %{ $params->{new_values} || {} } };
+
+    # Do not change stored flags through queued work while the feature is disabled.
+    unless ( C4::Context->preference('EnableClosedStackRequests') ) {
+        delete $regex_mod->{is_closed_stack};
+        delete $new_values->{is_closed_stack};
+    }
     my $exclude_from_local_holds_priority = $params->{exclude_from_local_holds_priority};
     my $mark_items_returned               = $params->{mark_items_returned};
     my $callback                          = $params->{callback};

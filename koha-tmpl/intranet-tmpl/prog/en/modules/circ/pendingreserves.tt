@@ -149,6 +149,9 @@
                                             [% END %]
                                         </td>
                                         <td>
+                                            [% IF hold_info.stack_copies %]
+                                                <span class="badge text-bg-info">Closed stack</span>
+                                            [% END %]
                                             [% IF ( hold_info.callnumbers.size ) %]
                                                 <ul>
                                                     [% FOREACH callnumber IN hold_info.callnumbers %]
