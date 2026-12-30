@@ -19,7 +19,7 @@ use Modern::Perl;
 
 use CGI        qw ( -utf8 );
 use C4::Auth   qw( get_template_and_user );
-use C4::Output qw( output_html_with_http_headers );
+use C4::Output qw( output_html_with_http_headers pagination_bar );
 
 use C4::Search  qw( enabled_staff_search_views );
 use C4::Serials qw( CountSubscriptionFromBiblionumber );
@@ -27,6 +27,8 @@ use Koha::Checkouts;
 use Koha::Old::Checkouts;
 
 use Koha::Biblios;
+
+use POSIX qw( ceil );
 
 my $query = CGI->new;
 my ( $template, $borrowernumber, $cookie ) = get_template_and_user(
@@ -40,25 +42,43 @@ my ( $template, $borrowernumber, $cookie ) = get_template_and_user(
 
 my $biblionumber = $query->param('biblionumber');
 
+# Returned checkouts grow without limit, so they are read a page at a time
+my $per_page = 100;
+my $page     = $query->param('page');
+$page = 1 unless $page && $page =~ /^[1-9]\d*$/;
+
 my @checkouts = Koha::Checkouts->search(
     { biblionumber => $biblionumber },
     {
         join     => 'item',
-        order_by => 'timestamp',
+        order_by => { -desc => 'issuedate' },
     }
 )->as_list;
-my @old_checkouts = Koha::Old::Checkouts->search(
+my $old_checkouts = Koha::Old::Checkouts->search(
     { biblionumber => $biblionumber },
     {
         join     => 'item',
-        order_by => 'timestamp',
+        order_by => [ { -desc => 'issuedate' }, { -desc => 'issue_id' } ],
+        page     => $page,
+        rows     => $per_page,
     }
-)->as_list;
+);
+my $old_checkouts_count = $old_checkouts->pager->total_entries;
+my $total_checkouts     = @checkouts + $old_checkouts_count;
+
+# Current checkouts are listed on the first page only
+@checkouts = () if $page > 1;
 
 my $biblio = Koha::Biblios->find($biblionumber);
 
 $template->param(
-    checkouts        => [ @checkouts, @old_checkouts ],
+    checkouts       => [ @checkouts, $old_checkouts->as_list ],
+    total_checkouts => $total_checkouts,
+    pagination_bar  => pagination_bar(
+        '/cgi-bin/koha/catalogue/issuehistory.pl',
+        ceil( $old_checkouts_count / $per_page ),
+        $page, 'page', { biblionumber => $biblionumber }
+    ),
     biblio           => $biblio,
     issuehistoryview => 1,
     C4::Search::enabled_staff_search_views,

@@ -44,8 +44,12 @@
     [% SET show_patron_column = Koha.Preference('intranetreadinghistory') AND CAN_user_circulate_circulate_remaining_permissions %]
 
     <div class="searchresults page-section">
-        [% IF checkouts %]
-            <h2>Checked out [% checkouts.size | html %] times</h2>
+        [% IF total_checkouts %]
+            <h2>Checked out [% total_checkouts | html %] times</h2>
+            [% IF pagination_bar %]
+                <p class="hint">Returned checkouts are shown newest first, 100 at a time. Sorting, filtering and export apply to the page shown.</p>
+                <nav class="pages" id="pagination_top">[% pagination_bar | $raw %]</nav>
+            [% END %]
             <table id="table_issues">
                 <thead
                     ><tr>
@@ -117,6 +121,9 @@
                     [% END %]
                 </tbody>
             </table>
+            [% IF pagination_bar %]
+                <nav class="pages" id="pagination_bottom">[% pagination_bar | $raw %]</nav>
+            [% END %]
         [% ELSE %]
             <div class="alert alert-info"
                 ><p> <strong>[% biblio.title | html %][% IF biblio.author %], by [% biblio.author | html %][% END %]</strong> has never been checked out.</p></div
@@ -138,7 +145,7 @@
                 {
                     dom: 'C<"top pager"ilpfB><"#filter_c">tr<"bottom pager"ip>',
                     order: [[5, "desc"]],
-                    pagingType: "full_numbers",
+                    paging: false,
                 },
                 table_settings
             );
