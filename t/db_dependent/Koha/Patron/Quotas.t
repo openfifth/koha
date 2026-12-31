@@ -197,7 +197,7 @@ subtest 'available_quota() method' => sub {
 };
 
 subtest 'is_active() method' => sub {
-    plan tests => 3;
+    plan tests => 7;
 
     $schema->storage->txn_begin;
 
@@ -241,6 +241,26 @@ subtest 'is_active() method' => sub {
     );
 
     ok( !$future_quota->is_active, 'Future quota is not active' );
+
+    # start_date and end_date are whole days, both inclusive
+    my $is_active_between = sub {
+        my ( $start_offset, $end_offset ) = @_;
+
+        return $builder->build_object(
+            {
+                class => 'Koha::Patron::Quotas',
+                value => {
+                    start_date => dt_from_string()->add( days => $start_offset )->ymd,
+                    end_date   => dt_from_string()->add( days => $end_offset )->ymd
+                }
+            }
+        )->is_active;
+    };
+
+    ok( $is_active_between->( -30,  0 ),  'Quota ending today is active' );
+    ok( $is_active_between->( 0,    30 ), 'Quota starting today is active' );
+    ok( !$is_active_between->( -30, -1 ), 'Quota that ended yesterday is not active' );
+    ok( !$is_active_between->( 1,   30 ), 'Quota starting tomorrow is not active' );
 
     $schema->storage->txn_rollback;
 };
