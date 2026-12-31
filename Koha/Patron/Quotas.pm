@@ -32,7 +32,8 @@ sub create_quota {
 
 Returns the currently active quotas for the resultset.
 
-Active means start_date <= NOW() and end_date >= NOW().
+Active means start_date <= CURDATE() and end_date >= CURDATE(), so both
+dates are inclusive.
 
 =cut
 
@@ -40,8 +41,8 @@ sub filter_by_active {
     my ($self) = @_;
     return $self->search(
         {
-            start_date => { '<=' => \'NOW()' },
-            end_date   => { '>=' => \'NOW()' },
+            start_date => { '<=' => \'CURDATE()' },
+            end_date   => { '>=' => \'CURDATE()' },
         }
     );
 }
