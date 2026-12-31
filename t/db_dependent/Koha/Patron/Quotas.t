@@ -47,7 +47,7 @@ subtest 'basic CRUD operations' => sub {
 };
 
 subtest 'filter_by_active() method' => sub {
-    plan tests => 3;
+    plan tests => 7;
 
     $schema->storage->txn_begin;
 
@@ -92,6 +92,28 @@ subtest 'filter_by_active() method' => sub {
     my $active_quotas = $all_quotas->filter_by_active;
     is( $active_quotas->count,    1,                  'Only one active quota' );
     is( $active_quotas->next->id, $current_quota->id, 'Correct quota is active' );
+
+    # start_date and end_date are whole days, both inclusive
+    my $is_active_between = sub {
+        my ( $start_offset, $end_offset ) = @_;
+
+        my $quota = $builder->build_object(
+            {
+                class => 'Koha::Patron::Quotas',
+                value => {
+                    start_date => dt_from_string()->add( days => $start_offset )->ymd,
+                    end_date   => dt_from_string()->add( days => $end_offset )->ymd
+                }
+            }
+        );
+
+        return Koha::Patron::Quotas->search( { id => $quota->id } )->filter_by_active->count;
+    };
+
+    is( $is_active_between->( -30, 0 ),  1, 'Quota ending today is active' );
+    is( $is_active_between->( 0,   30 ), 1, 'Quota starting today is active' );
+    is( $is_active_between->( -30, -1 ), 0, 'Quota that ended yesterday is not active' );
+    is( $is_active_between->( 1,   30 ), 0, 'Quota starting tomorrow is not active' );
 
     $schema->storage->txn_rollback;
 };
