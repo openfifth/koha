@@ -121,27 +121,16 @@ sub patron {
 
 =head3 is_active
 
-Returns boolean indicating if the quota period includes today's date
+Returns boolean indicating if the quota period includes today's date.
+Both start_date and end_date are inclusive.
 
 =cut
 
 sub is_active {
     my ($self) = @_;
-    my $today = dt_from_string;
+    my $today = dt_from_string->ymd;
 
-    my $start = DateTime->new(
-        year  => substr( $self->start_date, 0, 4 ),
-        month => substr( $self->start_date, 5, 2 ),
-        day   => substr( $self->start_date, 8, 2 )
-    );
-
-    my $end = DateTime->new(
-        year  => substr( $self->end_date, 0, 4 ),
-        month => substr( $self->end_date, 5, 2 ),
-        day   => substr( $self->end_date, 8, 2 )
-    );
-
-    return ( $start <= $today && $end >= $today );
+    return ( $self->start_date le $today && $self->end_date ge $today );
 }
 
 =head3 usages
